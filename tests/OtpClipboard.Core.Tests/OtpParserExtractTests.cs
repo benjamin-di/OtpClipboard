@@ -53,6 +53,27 @@ public class OtpParserExtractTests
         { "混合数字不截取前半段", "验证码 123456１", null },
         { "前置混合数字左边界", "１123456 验证码", null },
         { "前置混合数字右边界", "123456１ 验证码", null },
+        { "Google 前缀后置", "Your Google verification code is G-123456.", "123456" },
+        { "Google 前缀前置", "G-482910 is your Google verification code.", "482910" },
+        { "Google 前缀德语", "G-482910 ist dein Google-Bestätigungscode.", "482910" },
+        { "Google 前缀无关键词", "Order G-123456 shipped", null },
+        { "验证码后附有效期", "验证码 123456 5分钟内有效", "123456" },
+        { "连字符六位", "Your login code is 123-456.", "123456" },
+        { "空格六位", "Your sign-in code is 123 456.", "123456" },
+        { "连字符八位", "Your auth code is 1234-5678.", "12345678" },
+        { "空格八位", "Your confirmation code is 1234 5678.", "12345678" },
+        { "前置连字符六位", "123-456 是您的驗證碼", "123456" },
+        { "前置空格六位", "123 456 is your login code", "123456" },
+        { "不匹配连字符电话号码", "Your verification code is not 123-456-7890", null },
+        { "不匹配区号电话号码", "Call 010-1234-5678 for verification code", null },
+        { "不匹配国际电话号码", "Call +852 1234 5678 for verification code", null },
+        { "不匹配空格长号码", "Verification code: 123 456 7890", null },
+        { "不匹配日期连字符", "Date 2026-04-15 verification code", null },
+        { "不匹配日期斜杠", "Date 2026/04/15 verification code", null },
+        { "不匹配金额美元", "Verification code: $1234.56", null },
+        { "不匹配金额欧元", "Bestätigungscode: 1234,56€", null },
+        { "不匹配词内tan子串", "Important order 123456", null },
+        { "不匹配超过八位的分段数字", "OTP: 1234-5678-9012", null },
     };
 
     [Theory]
@@ -66,8 +87,11 @@ public class OtpParserExtractTests
     public static TheoryData<string> Keywords =>
     [
         "验证码", "校验码", "动态码", "一次性密码", "一次性代码", "安全码", "认证码", "短信码",
+        "驗證碼", "校驗碼", "動態碼", "一次性密碼", "安全碼", "認證碼", "短訊碼", "確認碼",
         "verification", "verification code", "VERIFY", "OTP", "one-time", "one time", "onetime",
         "one-time password", "one time password", "passcode", "security code", "SeCuRiTy\tCoDe",
+        "login code", "sign-in code", "auth code", "confirmation code",
+        "TAN", "mTAN", "photoTAN", "pushTAN", "Bestätigungscode", "Sicherheitscode",
     ];
 
     [Theory]
