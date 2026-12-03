@@ -2,6 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 `Package.appxmanifest` 中的四段式版本。
 
+## [未发布]
+
+### 修复
+
+- 修复通知读取瞬态失败时误标记为已读的问题，并在“手机连接”来源识别中支持 Windows 11 跨设备体验主机（Cross Device Experience Host）。
+
 ## [1.0.7] - 2026-10-26
 
 ### 修复

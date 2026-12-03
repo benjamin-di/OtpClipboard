@@ -172,11 +172,12 @@ public sealed class NotificationMonitorService : IDisposable
     {
         if (args.ChangeKind != UserNotificationChangedKind.Added || !_monitoring) return;
         uint id = args.UserNotificationId;
-        if (!RememberNotification(id)) return;
+        if (_seen.Contains(id)) return;
         try
         {
             var notification = _listener.GetNotification(id);
-            if (notification is not null) _ = QueueNotificationAsync(notification);
+            if (notification is null || !RememberNotification(id)) return;
+            _ = QueueNotificationAsync(notification);
         }
         catch (Exception ex)
         {
