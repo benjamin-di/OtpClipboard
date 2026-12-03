@@ -355,7 +355,7 @@ public sealed class DesktopIntegration : IDisposable
             var monitor = new MONITORINFO { Size = (uint)Marshal.SizeOf<MONITORINFO>() };
             if (!GetMonitorInfo(MonitorFromPoint(_anchor, 2), ref monitor)) return false;
             // 先把隐藏窗口放入目标显示器，再获取该窗口真实的每显示器 DPI。
-            if (!SetWindowPos(_popup, HwndTopmost, _anchor.X, _anchor.Y, 1, 1, SWP_NOACTIVATE)) return false;
+            if (!SetWindowPos(_popup, HwndTopmost, _anchor.X, _anchor.Y, 1, 1, SWP_NOACTIVATE | SWP_NOOWNERZORDER)) return false;
             _dpi = GetDpiForWindow(_popup);
             if (_dpi == 0) _dpi = 96;
             RECT work = monitor.Work;
@@ -372,7 +372,7 @@ public sealed class DesktopIntegration : IDisposable
             _popupY = y;
             _slide = animate && AnimationsEnabled() ? (y >= _anchor.Y ? -Scale(8) : Scale(8)) : 0;
             if (_slide == 0) SetAlpha(255);
-            if (!SetWindowPos(_popup, HwndTopmost, x, y + _slide, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW)) return false;
+            if (!SetWindowPos(_popup, HwndTopmost, x, y + _slide, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER)) return false;
             // 立即同步绘制，避免 DWM 先合成出未绘制的空白帧。
             InvalidateRect(_popup, IntPtr.Zero, false);
             UpdateWindow(_popup);
