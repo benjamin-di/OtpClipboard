@@ -131,6 +131,9 @@
             <SelectorBarItem x:Name="HistoryTab" Text="记录">
                 <SelectorBarItem.Icon><FontIcon Glyph="&#xE81C;" /></SelectorBarItem.Icon>
             </SelectorBarItem>
+            <SelectorBarItem x:Name="MatchingTab" Text="匹配规则">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE71C;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
             <SelectorBarItem x:Name="SettingsTab" Text="设置">
                 <SelectorBarItem.Icon><FontIcon Glyph="&#xE713;" /></SelectorBarItem.Icon>
             </SelectorBarItem>
@@ -475,6 +478,89 @@
             </StackPanel>
             <TextBlock Grid.Row="2" Style="{StaticResource DescriptionStyle}"
                        Text="最近 200 条记录仅保存处理状态与时间，不保存通知正文或验证码。" />
+        </Grid>
+
+        <Grid x:Name="MatchingPanel" Grid.Row="1" Padding="24,8,24,20" RowSpacing="10"
+              RowDefinitions="Auto,Auto,*,Auto,Auto" Visibility="Collapsed">
+            <CommandBar Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True">
+                <CommandBar.Content>
+                    <Button Content="添加规则" Style="{StaticResource AccentButtonStyle}" Click="AddMatch_Click"
+                            Margin="0,4,12,4" VerticalAlignment="Center" />
+                </CommandBar.Content>
+                <AppBarButton Label="测试" Icon="Play" Click="TestMatches_Click" />
+                <AppBarButton Label="导入" Icon="OpenFile" Click="ImportMatches_Click" />
+                <AppBarButton Label="导出" Icon="Save" Click="ExportMatches_Click" />
+                <AppBarButton Label="恢复默认" Icon="Undo" Click="ResetMatches_Click" />
+            </CommandBar>
+            <StackPanel Grid.Row="1" Spacing="4">
+                <TextBlock Text="匹配优先级" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock Style="{StaticResource DescriptionStyle}"
+                           Text="拖动规则调整顺序，第一条匹配成功的规则生效。仅处理全局和设备设置允许识别的通知。" />
+            </StackPanel>
+            <ListView x:Name="MatchList" Grid.Row="2" SelectionMode="None"
+                      AutomationProperties.Name="验证码匹配规则，按优先级排列">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="0" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource SettingCardStyle}" Margin="0,2" Padding="10,12">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
+                                <Thumb Width="32" Margin="-8,0" VerticalAlignment="Stretch" ToolTipService.ToolTip="上下拖动调整优先级"
+                                       DragDelta="RuleHandle_DragDelta" DragCompleted="RuleHandle_DragCompleted"
+                                       AutomationProperties.Name="上下拖动调整优先级">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Grid Background="Transparent">
+                                                <FontIcon Glyph="&#xE700;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Scope}" Style="{StaticResource DescriptionStyle}" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Rule.Pattern}" FontFamily="Consolas" FontSize="12" TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" IsOn="{Binding Rule.Enabled, Mode=OneWay}" Toggled="MatchToggle_Toggled"
+                                              Style="{StaticResource SettingToggleStyle}" AutomationProperties.Name="{Binding Rule.Name}" />
+                                <Button Grid.Column="3" Content="编辑" Click="EditMatch_Click" VerticalAlignment="Center" />
+                                <Button Grid.Column="4" Style="{StaticResource SubtleButtonStyle}" VerticalAlignment="Center"
+                                        AutomationProperties.Name="更多规则操作">
+                                    <FontIcon Glyph="&#xE712;" FontSize="16" />
+                                    <Button.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Text="上移" Tag="up" Click="MatchAction_Click" />
+                                            <MenuFlyoutItem Text="下移" Tag="down" Click="MatchAction_Click" />
+                                            <MenuFlyoutItem Text="复制规则" Tag="copy" Click="MatchAction_Click" />
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem Text="删除" Tag="delete" Click="MatchAction_Click" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock Grid.Row="3" x:Name="MatchStatus" Style="{StaticResource DescriptionStyle}"
+                       AutomationProperties.LiveSetting="Polite" />
+            <Border Grid.Row="4" Style="{StaticResource SettingCardStyle}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="从通知中发现应用" />
+                        <TextBlock Text="仅在本机保存最近发现的 128 个渠道和应用标识，供编辑规则时选择。清空列表不会更改规则。"
+                                   Style="{StaticResource DescriptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="LearnAppsToggle" Grid.Column="1" AutomationProperties.Name="从通知中发现应用"
+                                  Style="{StaticResource SettingToggleStyle}" Toggled="LearnApps_Toggled" />
+                    <Button Grid.Column="2" Content="清空列表" Click="ClearKnownApps_Click" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
         </Grid>
 
         <!-- 设置 -->

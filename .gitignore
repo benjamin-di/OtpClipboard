@@ -82,5 +82,7 @@ notification-history.json
 notification-history.json.*.tmp
 preferences.json
 preferences.json.*.tmp
+observed-apps.json
+observed-apps.json.tmp
 *.dmp
 *.dump

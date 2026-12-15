@@ -17,6 +17,9 @@ internal static class BridgeNames
     public const string ToggleMonitoring = "toggle-monitoring";
     public const string Scan = "scan";
     public const string ListSenders = "list-windows-senders";
+    public const string KnownApps = "known-apps";
+    public const string ClearKnownApps = "clear-known-apps";
+    public const string SetMatching = "set-matching";
     public const string SetWindowsRelays = "set-windows-relays";
     public const string UpdatePreferences = "update-preferences";
     public const string SetStartup = "set-startup";

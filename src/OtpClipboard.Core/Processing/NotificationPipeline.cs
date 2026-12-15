@@ -8,6 +8,7 @@ public sealed class NotificationPipeline
     private readonly OtpNotificationProcessor _otp;
     public NotificationBus Bus { get; } = new();
     public bool KeepNotifications { get; set; }
+    public OtpMatcher Matcher { get; set; } = OtpMatcher.Default;
 
     public event Action<MonitorRecord>? Recorded;
     public event Action<string>? CodeCopied;
@@ -40,13 +41,18 @@ public sealed class NotificationPipeline
         if (item.Change == NotificationChange.Removed || stop.IsCancellationRequested) return Task.CompletedTask;
         string time = item.Created.LocalDateTime.ToString(HistoryArchive.TimeFormat, CultureInfo.InvariantCulture);
         string context = NotificationBus.Describe(item, time);
+        var match = delivery.Codes == CodeHandling.Off ? null : Matcher.Find(item.Text, item.DriverId);
+        if (match != null) context += $"\n匹配规则：{match.RuleName}";
         if (KeepNotifications)
         {
             var (title, body, subtitle, _) = item.Text;
-            string preview = OtpParser.Preview(string.Join("\n", title, subtitle, body), 160);
+            string content = string.Join("\n", title, subtitle, body);
+            // 自定义规则也可能提取字母或短码，先遮挡命中的值，再进行常规数字脱敏。
+            if (match != null) content = content.Replace(match.Code, OtpParser.Mask(match.Code), StringComparison.Ordinal);
+            string preview = OtpParser.Preview(content, 160);
             context += preview.Length > 0 ? $"\n内容：{preview}" : "\n内容：（通知没有可读取的文本）";
         }
-        if (delivery.Codes != CodeHandling.Off) return _otp.ProcessAsync(delivery, time, context, stop);
+        if (delivery.Codes != CodeHandling.Off) return _otp.ProcessAsync(delivery, time, context, match?.Code, stop);
 
         Recorded?.Invoke(new(nameof(EventKind.Info), "通知", item.Change == NotificationChange.Modified ?
             "通知已更新" : "收到新通知", context, null, time, delivery.RecordId));

@@ -16,13 +16,20 @@
 #endif
 
 #define AppName "验证码剪贴板"
-#define WorkDir "{commonappdata}\OtpClipboardSetup"
+#ifdef Lite
+  #define Edition "精简版"
+  #define Suffix "-Lite"
+#else
+  #define Edition "完整版"
+  #define Suffix ""
+#endif
+#define WorkDir "{commonappdata}\OtpClipboardSetup" + Suffix
 
 [Setup]
 AppId={{B11E1D98-24B3-4D84-AE8C-5CFD2E423AC2}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#AppName} {#AppVersion} {#Edition}
 AppPublisher=AppPublisher
 VersionInfoVersion={#AppVersion}
 VersionInfoProductName={#AppName}
@@ -38,7 +45,7 @@ WizardStyle=modern
 SetupIconFile={#AppDir}\Assets\AppIcon.ico
 InfoBeforeFile=安装说明.txt
 OutputDir={#OutputDir}
-OutputBaseFilename=OtpClipboard-{#AppVersion}-Setup
+OutputBaseFilename=OtpClipboard-{#AppVersion}{#Suffix}-Setup
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
@@ -55,7 +62,9 @@ Name: "{#WorkDir}"; Flags: deleteafterinstall
 
 [Files]
 Source: "{#StageDir}\{#AppMsix}"; DestDir: "{#WorkDir}"; Flags: deleteafterinstall
+#ifndef Lite
 Source: "{#StageDir}\Microsoft.WindowsAppRuntime.2.msix"; DestDir: "{#WorkDir}"; Flags: deleteafterinstall
+#endif
 Source: "{#StageDir}\OtpClipboard-Dev.cer"; DestDir: "{#WorkDir}"; Flags: deleteafterinstall
 Source: "Install.ps1"; DestDir: "{#WorkDir}"; Flags: deleteafterinstall
 
@@ -138,4 +147,9 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
     InstallPackage;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if Succeeded then Result := 0 else Result := 1;
 end;

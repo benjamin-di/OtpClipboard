@@ -66,7 +66,11 @@
   -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
+    <!-- 只引用界面及部署所需的组件，避免聚合包引入 ML、AI、搜索和小组件。 -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.3.9" />
+    <!-- WinUI 间接请求的 2.1.8 未发布，沿用原聚合包选择的 2.1.9。 -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.1.9" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.5.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.7.0" />
   </ItemGroup>
 
@@ -79,9 +83,9 @@
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
   </PropertyGroup>
 
-  <!-- Release 发布启用 ReadyToRun 以加快启动；不裁剪，WinUI 绑定依赖反射。 -->
+  <!-- 两版均不生成额外的预编译映像。WinUI 绑定和 JSON 序列化依赖反射，保留元数据。 -->
   <PropertyGroup>
-    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">true</PublishReadyToRun>
+    <PublishReadyToRun>false</PublishReadyToRun>
     <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
 </Project>

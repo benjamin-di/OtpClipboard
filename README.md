@@ -7,7 +7,7 @@
     <a href="https://github.com/wzp100/OtpClipboard/actions/workflows/ci.yml"><img src="https://github.com/wzp100/OtpClipboard/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/Windows-10%201809%2B-0078D4?logo=windows" alt="Windows 10 1809 或更高版本" />
     <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet" alt=".NET 8" />
-    <img src="https://img.shields.io/badge/Release-v1.1.0-22A06B" alt="最新版本 v1.1.0" />
+    <img src="https://img.shields.io/badge/Release-v1.2.0-22A06B" alt="最新版本 v1.2.0" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22A06B" alt="MIT 许可证" /></a>
   </p>
   <p><a href="#快速上手">快速上手</a> · <a href="#隐私与数据">隐私说明</a> · <a href="docs/development.md">开发指南</a> · <a href="CONTRIBUTING.md">参与贡献</a></p>
@@ -36,13 +36,13 @@ Windows 版支持 iPhone 蓝牙 ANCS、蓝牙 MAP 短信、安卓伴侣及 Windo
 
 > 文档中的验证码均为虚构示例。
 
-## v1.1.0 更新
+## v1.2.0 更新
 
-- 可同时订阅多台手机的通知，按设备设置允许的应用、通知类别和验证码复制方式。
-- 支持通过蓝牙直接接收 iPhone 通知和 MAP 短信，并为兼容设备提供媒体控制和电量显示。
-- 修复开发版误用正式版启动任务的问题。从 Windows 启动设置返回后，开关会同步系统状态。
+- 在 **匹配规则** 页编写 .NET 正则，限定渠道和应用，拖动调整优先级。全局和设备限制优先，首条匹配成功的规则生效。
+- 支持测试、启用和停用、恢复默认及 JSON 导入导出。可从已发现的应用中勾选包名，也可手动填写。
+- Windows x64 提供完整版与精简版，两版功能一致。
 
-详见 [v1.1.0 发布说明](docs/releases/v1.1.0.md)。
+详见 [v1.2.0 发布说明](docs/releases/v1.2.0.md)。
 
 ## 工作流程
 
@@ -116,7 +116,7 @@ Windows 转发经常只能辨别电脑端发送应用，无法可靠确定原手
 
 ### 安装或从源码运行
 
-下载 [v1.1.0 Windows x64 安装程序](https://github.com/wzp100/OtpClipboard/releases/download/v1.1.0/OtpClipboard-1.1.0.0-Setup.exe)，或前往 [Releases](https://github.com/wzp100/OtpClipboard/releases) 查看更新日志和 SHA-256 校验文件。其他架构请参考源码与打包说明。
+首次安装或离线使用请选择 [Windows x64 完整版](https://github.com/wzp100/OtpClipboard/releases/download/v1.2.0/OtpClipboard-1.2.0.0-Setup.exe)。已装 .NET 8 x64 和 Windows App Runtime 2 x64（至少 2.5.1.0）的电脑可选 [Windows x64 精简版](https://github.com/wzp100/OtpClipboard/releases/download/v1.2.0/OtpClipboard-1.2.0.0-Lite-Setup.exe)。[Releases](https://github.com/wzp100/OtpClipboard/releases) 提供更新日志和 SHA-256 校验文件。
 
 安装后可先点击“设置 → 预览悬浮提示”，用虚构值 `246810` 检查提示效果。预览不会复制验证码。
 
@@ -143,7 +143,9 @@ Windows 转发经常只能辨别电脑端发送应用，无法可靠确定原手
 | 剪贴板历史与同步 | 写入时关闭 Windows 剪贴板历史与跨设备漫游选项 |
 | 网络 | 应用没有联网功能、遥测或远端识别服务 |
 
-本地文件位于 `%LOCALAPPDATA%\Packages\<包系列名>\LocalState\`。`preferences.json` 保存设置、白名单、所选设备的 Windows 标识与备注。`notification-history.json` 保存状态和时间。点击“清空记录”会清空内存记录与该历史文件。
+本地文件位于 `%LOCALAPPDATA%\Packages\<包系列名>\LocalState\`。`preferences.json` 保存设置、匹配规则、白名单、所选设备的 Windows 标识与备注。`notification-history.json` 保存状态和时间。点击“清空记录”会清空内存记录与该历史文件。
+
+应用发现默认开启，`observed-apps.json` 仅保存最近发现的 128 个渠道与应用标识组合，包括收到后被过滤的来源。可在“匹配规则”页关闭发现或清空列表。导出文件包含规则中选定的应用标识，不包含自动发现列表。
 
 Windows 通知权限属于系统级授权。默认按“手机连接”的包身份过滤其他来源；关闭来源筛选后会检查其他应用通知。退出应用会停止监听，但不会自动清除当前剪贴板。第三方剪贴板工具仍可能读取当前内容。
 

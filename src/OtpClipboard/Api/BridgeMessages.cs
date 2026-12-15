@@ -20,13 +20,16 @@ internal sealed record PipeRequest(
     bool? KeepNotifications = null,
     string[]? AllowedApps = null,
     string[]? WindowsRelays = null,
-    DeviceRequest? Device = null);
+    DeviceRequest? Device = null,
+    OtpRule[]? MatchingRules = null,
+    bool? LearnApps = null);
 
 internal sealed record PipeResponse(
     bool Success,
     string? Error = null,
     SnapshotResponse? Snapshot = null,
-    WindowsSender[]? Senders = null);
+    WindowsSender[]? Senders = null,
+    ObservedApp[]? KnownApps = null);
 
 internal sealed record SnapshotResponse(
     Services.AppPreferences Preferences,

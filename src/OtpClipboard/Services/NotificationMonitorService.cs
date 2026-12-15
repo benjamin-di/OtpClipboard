@@ -16,7 +16,7 @@ public sealed partial class NotificationMonitorService : IDisposable
     public NotificationMonitorService(SynchronizationContext context)
     {
         _drivers = new(_connections, context, () => new(Preferences.PhoneLinkOnly, Preferences.WindowsRelays));
-        _subscription = new(_processor.ProcessAsync,
+        _subscription = new(ReceiveAsync,
             message => _history.Add(EventKind.Failed, "失败", "通知监听异常", message));
         _processor.Recorded += _history.Add;
         _processor.Bus.Withdrawn += _history.Withdraw;
@@ -45,6 +45,8 @@ public sealed partial class NotificationMonitorService : IDisposable
             _history.Add(EventKind.Failed, "失败", "设置读取失败", ErrorText.Describe(ex));
         }
         await _history.LoadAsync();
+        await LoadCatalogAsync();
+        _processor.Matcher = new OtpMatcher(Preferences.MatchingRules);
         ApplyPolicy();
         await RestoreDevicesAsync();
         foreach (var option in Preferences.Subscriptions.Where(o => o.Enabled &&

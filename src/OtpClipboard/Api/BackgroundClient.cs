@@ -33,6 +33,14 @@ internal sealed class BackgroundClient
     public async Task<WindowsSender[]> ListSendersAsync() =>
         (await SendRequestAsync(BridgeNames.ListSenders)).Senders ?? [];
 
+    public async Task<ObservedApp[]> GetKnownAppsAsync() =>
+        (await SendRequestAsync(BridgeNames.KnownApps)).KnownApps ?? [];
+
+    public async Task ClearKnownAppsAsync() => await SendRequestAsync(BridgeNames.ClearKnownApps);
+
+    public Task<SnapshotResponse> SetMatchingAsync(OtpRule[] rules, bool learnApps) =>
+        SendAsync(new PipeRequest(BridgeNames.SetMatching, MatchingRules: rules, LearnApps: learnApps));
+
     public Task<SnapshotResponse> SetWindowsRelaysAsync(string[] ids) =>
         SendAsync(new PipeRequest(BridgeNames.SetWindowsRelays, WindowsRelays: ids));
 

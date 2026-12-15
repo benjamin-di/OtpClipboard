@@ -31,7 +31,7 @@ public sealed class OtpNotificationProcessor(
         _copied[code] = (driver, clock.GetTimestamp());
     }
 
-    public async Task ProcessAsync(NotificationDelivery delivery, string time, string context, CancellationToken token)
+    public async Task ProcessAsync(NotificationDelivery delivery, string time, string context, string? code, CancellationToken token)
     {
         if (token.IsCancellationRequested) return;
         var item = delivery.Item;
@@ -39,7 +39,6 @@ public sealed class OtpNotificationProcessor(
         void Record(MonitorRecord result) =>
             Recorded?.Invoke(result with { RecordId = delivery.RecordId, Source = item.Source });
 
-        string? code = OtpParser.Extract(body) ?? OtpParser.Extract(subtitle) ?? OtpParser.Extract(title);
         if (code is null)
         {
             string message = string.IsNullOrWhiteSpace(body) && string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(subtitle)

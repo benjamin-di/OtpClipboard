@@ -11,37 +11,15 @@ public static class OtpParser
 
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(250);
     private const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant;
-    private const string KeywordPattern =
+    internal const string KeywordPattern =
         @"(?:验证码|校验码|动态码|一次性(?:密码|代码)|安全码|认证码|短信码|verification(?:\s+code)?|verify|otp|one[-\s]?time(?:\s+password)?|passcode|security\s+code)";
-
-    // 只捕获 ASCII 数字；边界使用 Unicode \d，防止从混合数字或发送方长号码中截取一段。
-    private static readonly Regex AfterKeywordRegex = new(
-        $@"{KeywordPattern}\D{{0,24}}(?<!\d)(?<code>[0-9]{{4,8}})(?!\d)",
-        Options | RegexOptions.IgnoreCase, MatchTimeout);
-    private static readonly Regex BeforeKeywordRegex = new(
-        $@"(?<!\d)(?<code>[0-9]{{4,8}})(?!\d)\D{{0,12}}{KeywordPattern}",
-        Options | RegexOptions.IgnoreCase, MatchTimeout);
 
     // 保留原摘要规则：连续数字按 4–8 位分组遮挡，长号码也参与遮挡。
     private static readonly Regex DigitRunRegex = new(@"[0-9]{4,8}", Options, MatchTimeout);
     private static readonly Regex WhitespaceRegex = new(@"\s+", Options, MatchTimeout);
 
     /// <summary>先在全文找关键词后的验证码，再回退查找关键词前的验证码；空、超长或超时返回 null。</summary>
-    public static string? Extract(string body)
-    {
-        if (string.IsNullOrEmpty(body) || body.Length > MaxInputLength) return null;
-
-        try
-        {
-            Match match = AfterKeywordRegex.Match(body);
-            if (!match.Success) match = BeforeKeywordRegex.Match(body);
-            return match.Success ? match.Groups["code"].Value : null;
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return null;
-        }
-    }
+    public static string? Extract(string body) => OtpMatcher.Default.Find(new("", body))?.Code;
 
     /// <summary>
     /// 合并空白、遮挡数字，再截断；maxLength 包括省略号，0 返回空，负数抛出异常。

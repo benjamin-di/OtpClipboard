@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       signed_sha256:
-        description: '已签名 MSIX 的 SHA-256，留空则仅编译未签名包'
+        description: '完整版签名 MSIX 的 SHA-256，两项均留空则仅编译未签名包'
+        type: string
+        required: false
+      lite_signed_sha256:
+        description: '精简版签名 MSIX 的 SHA-256'
         type: string
         required: false
 
@@ -19,7 +23,7 @@ defaults:
 
 jobs:
   msix:
-    if: ${{ !inputs.signed_sha256 }}
+    if: ${{ !inputs.signed_sha256 && !inputs.lite_signed_sha256 }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,11 +48,14 @@ jobs:
           retention-days: 5
 
   installer:
-    if: inputs.signed_sha256 && github.ref_type == 'tag'
+    if: inputs.signed_sha256 || inputs.lite_signed_sha256
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
+      - name: 确认标签与两个签名哈希
+        if: github.ref_type != 'tag' || !inputs.signed_sha256 || !inputs.lite_signed_sha256
+        run: throw '请在版本标签上同时提供完整版和精简版哈希'
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -65,7 +72,7 @@ jobs:
           if ("v$($version.ToString(3))" -ne $env:GITHUB_REF_NAME) { throw '版本与标签不符' }
           $draft = gh release view $env:GITHUB_REF_NAME --json isDraft --jq .isDraft
           if ($draft -ne 'true') { throw '只能向草稿添加附件' }
-          gh release download $env:GITHUB_REF_NAME -p "OtpClipboard_${version}_x64.msix" -D src/OtpClipboard/bin/installer
+          gh release download $env:GITHUB_REF_NAME -p "OtpClipboard_${version}_x64.msix" -p "OtpClipboard_${version}_x64-Lite.msix" -D src/OtpClipboard/bin/installer
       - name: 准备 Inno Setup
         run: |
           if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
@@ -74,10 +81,12 @@ jobs:
       - name: 校验签名包并编译安装程序
         env:
           SIGNED_SHA256: ${{ inputs.signed_sha256 }}
-        run: ./scripts/Build-Installer.ps1 -SignedSha256 $env:SIGNED_SHA256
+          LITE_SHA256: ${{ inputs.lite_signed_sha256 }}
+        run: ./scripts/Build-Installer.ps1 -SignedSha256 $env:SIGNED_SHA256 -LiteSignedSha256 $env:LITE_SHA256
       - name: 将安装程序与校验文件添加到草稿
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $setup = Get-Item dist/*-Setup.exe
-          gh release upload $env:GITHUB_REF_NAME $setup.FullName dist/SHA256SUMS.txt
+          $setup = @(Get-Item dist/*-Setup.exe)
+          if ($setup.Count -ne 2) { throw '应生成两个安装程序' }
+          gh release upload $env:GITHUB_REF_NAME $setup[0].FullName $setup[1].FullName dist/SHA256SUMS.txt

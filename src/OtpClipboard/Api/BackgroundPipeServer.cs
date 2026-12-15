@@ -113,6 +113,15 @@ internal sealed class BackgroundPipeServer : IAsyncDisposable
             case BridgeNames.Scan:
                 await _monitor.ScanCurrentNotificationsAsync();
                 break;
+            case BridgeNames.KnownApps:
+                return new(true, KnownApps: _monitor.KnownApps);
+            case BridgeNames.ClearKnownApps:
+                await _monitor.ClearKnownAppsAsync();
+                return new(true);
+            case BridgeNames.SetMatching:
+                await _monitor.SetMatchingAsync(request.MatchingRules ?? throw new ArgumentException("缺少匹配规则。"),
+                    request.LearnApps ?? _monitor.Preferences.LearnApps);
+                break;
             case BridgeNames.ListSenders:
                 if (!_monitor.Channels.ContainsKey(DriverRegistry.Windows))
                     return new(false, "请先启用 Windows 通知渠道并完成授权。");

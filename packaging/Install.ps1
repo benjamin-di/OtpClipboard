@@ -47,6 +47,16 @@ $version = [version]$manifest.Package.Identity.Version
 $arch = $manifest.Package.Identity.ProcessorArchitecture
 Write-Host "验证码剪贴板 $version（$arch）安装程序"
 
+if ($appMsix.Name -like '*-Lite.msix') {
+    Write-Step '检查精简版依赖'
+    $dotnetRoot = Get-ItemPropertyValue -LiteralPath "HKLM:\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\$arch" -Name InstallLocation -ErrorAction SilentlyContinue
+    if (-not $dotnetRoot) { $dotnetRoot = Join-Path $env:ProgramFiles 'dotnet' }
+    $core = Get-ChildItem -LiteralPath (Join-Path $dotnetRoot 'shared\Microsoft.NETCore.App') -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^8\.0\.\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'coreclr.dll')) } |
+        Select-Object -First 1
+    if (-not $core) { throw "精简版需要 .NET 8 运行时（$arch）。请安装运行时或改用完整版安装包。" }
+}
+
 # 1. 信任签名证书：Windows 只安装受信任证书签名的 MSIX；写入“本地计算机”证书库需要管理员权限。
 Write-Step '检查签名证书'
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($certFile)
@@ -95,7 +105,7 @@ if ($dependency) {
         $dependencyPaths = @($runtimeMsix)
     }
     else {
-        throw "缺少 $runtimeName $minVersion（$arch），且安装目录里没有 $runtimeName.msix。"
+        throw "缺少 Windows App Runtime $minVersion 或更高版本（$arch）。请安装运行时或改用完整版安装包。"
     }
 }
 

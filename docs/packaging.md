@@ -3,8 +3,8 @@
 ## 使用 GitHub Actions 发布 Windows x64 版本
 
 1. 更新正式清单的四段版本号和发布说明，提交到主分支。推送对应的三段版本标签（例如 `v1.1.0`），触发 `Windows Release` 工作流。
-2. 确认运行的提交与标签一致，用 `gh run download <运行编号> -n unsigned-x64 -D dist/unsigned` 下载 MSIX。检查包身份、版本、架构和内容后，按下方的签名命令用本机私钥签名。用 `Get-AuthenticodeSignature` 核对签名和证书指纹。
-3. 用 `gh release create <标签> <签名后的文件> --verify-tag --draft --notes-file docs/releases/<标签>.md` 建立草稿。计算签名后的 SHA-256，用 `gh workflow run release.yml --ref <标签> -f signed_sha256=<哈希>` 启动安装程序构建。
+2. 确认运行的提交与标签一致，用 `gh run download <运行编号> -n unsigned-x64 -D dist/unsigned` 下载两个 MSIX。检查包身份、版本、架构和内容后，按下方的签名命令分别用本机私钥签名。用 `Get-AuthenticodeSignature` 核对签名和证书指纹。
+3. 用 `gh release create <标签> <完整版MSIX> <精简版MSIX> --verify-tag --draft --notes-file docs/releases/<标签>.md` 建立草稿。分别计算签名后的 SHA-256，用 `gh workflow run release.yml --ref <标签> -f signed_sha256=<完整版哈希> -f lite_signed_sha256=<精简版哈希>` 启动安装程序构建。
 4. 工作流从草稿获取签名包，核对哈希、证书指纹和标签版本，编译 EXE 并上传校验文件。检查草稿附件后用 `gh release edit <标签> --draft=false --latest` 发布。两个阶段都不需要上传私钥。
 
 ## 在本机打包
@@ -18,8 +18,11 @@
    ```
 
 4. 输出在 `dist\`：
-   - `OtpClipboard-<版本>-Setup.exe`：安装程序，上传到 Releases。
-   - `OtpClipboard-<版本>-Installer\`：脚本版安装目录，包含 MSIX、运行时、证书和 `安装.cmd` / `卸载.cmd`。
+   - `OtpClipboard-<版本>-Setup.exe` 为离线完整版，包含 .NET 8 和 Windows App Runtime。
+   - `OtpClipboard-<版本>-Lite-Setup.exe` 为精简版，复用本机的 .NET 8 x64 和 Windows App Runtime 2（至少 2.5.1.0）。缺少依赖时请选择完整版。
+   - 两个对应的 `*-Installer\` 目录包含各自的 MSIX、证书和安装卸载脚本。`SHA256SUMS.txt` 包含两份 EXE 和两份 MSIX 的校验值。
+
+两版使用相同的应用身份和版本号。安装新版本可以覆盖升级，同版本不会切换安装方式。项目直接引用 WinUI 和 Runtime，打包时不生成额外的 ReadyToRun 映像。升级 Windows App SDK 时请一起核对组件版本、生成清单的最低运行时要求及实际包内容。
 
 `Build-Installer.ps1` 的参数：
 

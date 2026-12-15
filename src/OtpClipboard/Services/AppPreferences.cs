@@ -22,6 +22,8 @@ public sealed record AppPreferences
     public SubscriptionOptions[] Subscriptions { get; init; } = [new(DriverRegistry.Windows)];
     public bool KeepNotifications { get; init; }
     public string[] AllowedApps { get; init; } = [];
+    public OtpRule[] MatchingRules { get; init; } = OtpRule.Defaults();
+    public bool LearnApps { get; init; } = true;
     public bool ShowPopup { get; init; } = true;
     public bool MinimizeToTray { get; init; } = true;
 
@@ -59,6 +61,7 @@ public sealed record AppPreferences
                     settings.Subscriptions.Select(s => s.Key).Distinct().Count() != settings.Subscriptions.Length)
                     throw new JsonException("通知设置缺失。");
                 new NotificationRule(settings.Codes, settings.Categories, settings.AllowedApps).Validate();
+                _ = new OtpMatcher(settings.MatchingRules);
                 DeviceInventory.ValidateSaved(settings.Devices);
                 if (document.RootElement.TryGetProperty(nameof(Subscriptions), out _)) return settings;
                 if (document.RootElement.TryGetProperty("Subscription", out var single) &&

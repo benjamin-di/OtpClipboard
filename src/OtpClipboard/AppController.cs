@@ -94,6 +94,12 @@ public sealed class AppController : IDisposable
 
     public Task<WindowsSender[]> ListSendersAsync() => _client.ListSendersAsync();
 
+    public Task<ObservedApp[]> GetKnownAppsAsync() => _client.GetKnownAppsAsync();
+    public Task ClearKnownAppsAsync() => _client.ClearKnownAppsAsync();
+    public async Task SetMatchingAsync(OtpRule[] rules, bool learnApps) =>
+        Apply(await _client.SetMatchingAsync(rules, learnApps));
+    public IntPtr WindowHandle => WinRT.Interop.WindowNative.GetWindowHandle(_window!);
+
     public async Task SetWindowsRelaysAsync(string[] ids) => Apply(await _client.SetWindowsRelaysAsync(ids));
 
     public async Task UpdatePreferencesAsync(bool phoneLinkOnly, bool showPopup, bool minimizeToTray,

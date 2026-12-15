@@ -21,6 +21,7 @@ public sealed partial class MainPage : Page
     {
         InitializeComponent();
         EventList.ItemsSource = _visible;
+        MatchList.ItemsSource = _matchRows;
         Players.ItemsSource = _players;
         DeviceCards.ItemsSource = _phones;
         SourceCards.ItemsSource = _sourceRows;
@@ -77,12 +78,14 @@ public sealed partial class MainPage : Page
 
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (OverviewPanel is null || HistoryPanel is null || SettingsPanel is null || SourcesPanel is null) return;
+        if (OverviewPanel is null || HistoryPanel is null || SettingsPanel is null || SourcesPanel is null || MatchingPanel is null) return;
         var selected = sender.SelectedItem;
         OverviewPanel.Visibility = selected == OverviewTab ? Visibility.Visible : Visibility.Collapsed;
         HistoryPanel.Visibility = selected == HistoryTab ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = selected == SettingsTab ? Visibility.Visible : Visibility.Collapsed;
         SourcesPanel.Visibility = selected == SourcesTab ? Visibility.Visible : Visibility.Collapsed;
+        MatchingPanel.Visibility = selected == MatchingTab ? Visibility.Visible : Visibility.Collapsed;
+        if (selected == MatchingTab) LoadMatches();
         if (selected == SettingsTab) _ = RefreshStartupAsync();
         if (selected == SourcesTab) _ = ResolveDeviceNamesAsync();
     }
