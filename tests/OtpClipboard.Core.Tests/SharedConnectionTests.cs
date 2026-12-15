@@ -53,17 +53,20 @@ public class SharedConnectionTests
     [Fact]
     public async Task LastCancelledWaiterCancelsUnderlyingOpen()
     {
-        var stopped = new TaskCompletionSource();
+        // 直接检查工厂收到的令牌，避免 Delay 的取消续体先释放另一个注册回调。
+        CancellationToken opening = default;
         using var pool = new SharedConnectionPool<Handle>(async (_, token) =>
         {
-            using var registration = token.Register(() => stopped.TrySetResult());
+            opening = token;
             await Task.Delay(Timeout.Infinite, token);
             return new Handle();
         });
         using var cts = new CancellationTokenSource();
         var task = pool.RentAsync("one", cts.Token);
+        Assert.True(opening.CanBeCanceled);
+        Assert.False(opening.IsCancellationRequested);
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
-        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(opening.IsCancellationRequested);
     }
 }
