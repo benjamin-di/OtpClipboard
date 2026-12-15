@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using OtpClipboard.Core;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
@@ -14,18 +15,22 @@ public sealed class EventItem
     public string Detail { get; init; } = "";
     /// <summary>识别出的验证码，供“复制”按钮重新复制；没有时为 null。</summary>
     public string? Code { get; init; }
+    public Guid CopyId { get; init; }
+    public string Source { get; init; } = "";
     public string Time { get; init; } = "";
 
     public Visibility CopyVisibility => string.IsNullOrEmpty(Code) ? Visibility.Collapsed : Visibility.Visible;
 
     public static EventItem Create(EventKind kind, string statusText, string title, string detail,
-        string? code = null, string? time = null) => new()
+        string? code = null, string? time = null, Guid copyId = default, string source = "") => new()
     {
         Kind = kind,
         StatusText = statusText,
         Title = title,
         Detail = detail,
         Code = code,
+        CopyId = copyId,
+        Source = source,
         Time = time ?? "",
     };
 

@@ -24,7 +24,7 @@ try {
             $violations.Add("禁止发布的本机或敏感文件：$relative")
             continue
         }
-        if ([System.IO.Path]::GetExtension($relative) -notin @('.cs', '.csproj', '.props', '.targets', '.xml', '.xaml', '.appxmanifest', '.manifest', '.pubxml', '.json', '.yml', '.yaml', '.md', '.ps1', '.py', '.cmd', '.txt', '.iss', '.svg')) { continue }
+        if ([System.IO.Path]::GetExtension($relative) -notin @('.cs', '.csproj', '.props', '.targets', '.xml', '.xaml', '.appxmanifest', '.manifest', '.pubxml', '.json', '.yml', '.yaml', '.md', '.ps1', '.py', '.cmd', '.txt', '.iss', '.svg', '.java', '.gradle')) { continue }
         $fullPath = Join-Path $root $relative
         if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { continue }
         $content = (Get-Content -LiteralPath $fullPath -Encoding utf8) -join "`n"

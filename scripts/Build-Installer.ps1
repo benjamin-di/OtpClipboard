@@ -4,7 +4,11 @@
     # 签名证书指纹（CurrentUser\My 中须有私钥）；默认取 packaging\OtpClipboard-Dev.cer 的指纹。
     [string]$CertThumbprint,
     # 跳过构建，直接签名并打包已有的 src\OtpClipboard\bin\installer 里的 MSIX。
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    # Actions 分两步构建，私钥只在维护者的本机使用。
+    [switch]$UnsignedOnly,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')]
+    [string]$SignedSha256
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,7 +20,8 @@ $appDir = Join-Path $projectRoot 'src\OtpClipboard'
 $projectFile = Join-Path $appDir 'OtpClipboard.csproj'
 $installerSource = Join-Path $projectRoot 'packaging'
 $certFile = Join-Path $installerSource 'OtpClipboard-Dev.cer'
-$nugetRoot = Join-Path $env:USERPROFILE '.nuget\packages'
+$nugetRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
+if ($UnsignedOnly -and ($NoBuild -or $SignedSha256)) { throw '未签名构建不能同时使用已有包。' }
 
 [xml]$manifest = Get-Content -LiteralPath (Join-Path $appDir 'Package.appxmanifest') -Encoding UTF8
 $version = $manifest.Package.Identity.Version
@@ -35,30 +40,35 @@ foreach ($path in $winapp, $runtimeMsix) {
     if (-not (Test-Path -LiteralPath $path)) { throw "找不到 $path，请先执行 dotnet restore。" }
 }
 
-if (-not $CertThumbprint) {
-    $CertThumbprint = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($certFile)).Thumbprint
-}
-$signingCert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $CertThumbprint -and $_.HasPrivateKey }
-if (-not $signingCert) { throw "CurrentUser\My 中没有指纹为 $CertThumbprint 且带私钥的证书。" }
-if ($signingCert.Subject -ne $publisher) {
-    throw "证书主题 $($signingCert.Subject) 与清单 Publisher $publisher 不一致，Windows 会拒绝安装。"
-}
-
 $msixName = "OtpClipboard_${version}_$Arch.msix"
 $buildDir = Join-Path $appDir 'bin\installer'
 $msixPath = Join-Path $buildDir $msixName
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
-if (-not $NoBuild) {
+if (-not $NoBuild -and -not $SignedSha256) {
     Write-Host "构建并打包 $msixName…"
     & $winapp package $projectFile -c Release --arch $Arch --no-sign --output $msixPath
     if ($LASTEXITCODE -ne 0) { throw "winapp package 失败，退出码：$LASTEXITCODE" }
 }
 if (-not (Test-Path -LiteralPath $msixPath)) { throw "找不到 $msixPath" }
 
-Write-Host '签名…'
-& $winapp tool signtool sign /fd SHA256 /sha1 $CertThumbprint $msixPath
-if ($LASTEXITCODE -ne 0) { throw "签名失败，退出码：$LASTEXITCODE" }
+if ($UnsignedOnly) { return }
+$cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certFile)
+if ($cert.Subject -ne $publisher) { throw '证书主题与清单发布者不匹配。' }
+if ($SignedSha256) {
+    if ((Get-FileHash -LiteralPath $msixPath -Algorithm SHA256).Hash -ne $SignedSha256) {
+        throw '已签名 MSIX 的 SHA-256 不匹配。'
+    }
+    if ((Get-AuthenticodeSignature -LiteralPath $msixPath).SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+        throw 'MSIX 签名证书与安装包的公钥证书不匹配。'
+    }
+} else {
+    if (-not $CertThumbprint) { $CertThumbprint = $cert.Thumbprint }
+    if ($CertThumbprint -ne $cert.Thumbprint) { throw '请同步更换安装包中的公钥证书。' }
+    Write-Host '签名…'
+    & $winapp tool signtool sign /fd SHA256 /sha1 $CertThumbprint $msixPath
+    if ($LASTEXITCODE -ne 0) { throw "签名失败，退出码：$LASTEXITCODE" }
+}
 
 # 组装安装包目录：既是 exe 的输入，也可单独分发（双击“安装.cmd”安装）。
 $distRoot = Join-Path $projectRoot 'dist'
@@ -103,10 +113,11 @@ Write-Host "  安装程序：$setupPath（$([math]::Round((Get-Item $setupPath).
 Write-Host "  脚本版安装目录：$stageDir"
 
 $setupHash = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash
+$msixHash = (Get-FileHash -LiteralPath $msixPath -Algorithm SHA256).Hash
 $checksumPath = Join-Path $distRoot 'SHA256SUMS.txt'
 [IO.File]::WriteAllText(
     $checksumPath,
-    "$setupHash  $([IO.Path]::GetFileName($setupPath))`n",
+    "$setupHash  $([IO.Path]::GetFileName($setupPath))`n$msixHash  $msixName`n",
     [Text.UTF8Encoding]::new($false)
 )
 Write-Host "  SHA-256：$checksumPath"

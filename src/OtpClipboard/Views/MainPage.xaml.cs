@@ -4,8 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using OtpClipboard.Models;
 using OtpClipboard.Services;
-using Windows.ApplicationModel;
-using Windows.UI.Notifications.Management;
+using OtpClipboard.Core;
 
 namespace OtpClipboard.Views;
 
@@ -22,6 +21,10 @@ public sealed partial class MainPage : Page
     {
         InitializeComponent();
         EventList.ItemsSource = _visible;
+        Players.ItemsSource = _players;
+        DeviceCards.ItemsSource = _phones;
+        SourceCards.ItemsSource = _sourceRows;
+        ActiveSources.ItemsSource = _overview;
         _initializing = false;
         _ready = true;
         SetStatus(StatusKind.Neutral, "正在连接后台", "正在读取通知与监听状态。");
@@ -34,8 +37,9 @@ public sealed partial class MainPage : Page
         if (e.Parameter is not AppController controller) return;
         _controller = controller;
         controller.StateChanged += OnStateChanged;
+        AllowedAppsBox.Text = string.Join(Environment.NewLine, controller.Preferences.AllowedApps);
         ApplyState();
-        await Task.WhenAll(RefreshPhoneAsync(), RefreshStartupAsync());
+        await Task.WhenAll(RefreshPhoneAsync(), ResolveDeviceNamesAsync());
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -57,21 +61,30 @@ public sealed partial class MainPage : Page
         if (_controller is null || !_ready) return;
         _initializing = true;
         PhoneLinkOnlyToggle.IsOn = _controller.Preferences.PhoneLinkOnly;
+        int count = _controller.Preferences.WindowsRelays.Length;
+        RelaySummary.Text = count > 0
+            ? $"已选择 {count} 个 Windows 应用。全局白名单仍然生效。"
+            : "检查互联软件是否将手机通知送入 Windows 通知中心。";
+        KeepToggle.IsOn = _controller.Preferences.KeepNotifications;
+        RuleStatus.Text = RuleDescription(_controller.Preferences.Codes, _controller.Preferences.Categories);
         PopupToggle.IsOn = _controller.Preferences.ShowPopup;
         TrayToggle.IsOn = _controller.Preferences.MinimizeToTray;
         _initializing = false;
-        UpdateAccessUi(_controller.AccessStatus);
+        UpdateSources();
         SetMonitorButton(_controller.IsMonitoring);
         RebuildVisible();
     }
 
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (OverviewPanel is null || HistoryPanel is null || SettingsPanel is null) return;
+        if (OverviewPanel is null || HistoryPanel is null || SettingsPanel is null || SourcesPanel is null) return;
         var selected = sender.SelectedItem;
         OverviewPanel.Visibility = selected == OverviewTab ? Visibility.Visible : Visibility.Collapsed;
         HistoryPanel.Visibility = selected == HistoryTab ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = selected == SettingsTab ? Visibility.Visible : Visibility.Collapsed;
+        SourcesPanel.Visibility = selected == SourcesTab ? Visibility.Visible : Visibility.Collapsed;
+        if (selected == SettingsTab) _ = RefreshStartupAsync();
+        if (selected == SourcesTab) _ = ResolveDeviceNamesAsync();
     }
 
     private enum StatusKind { Neutral, Success, Caution }
@@ -92,36 +105,7 @@ public sealed partial class MainPage : Page
     private void SetMonitorButton(bool monitoring)
     {
         MonitorGlyph.Glyph = monitoring ? "\uE71A" : "\uE768";
-        MonitorLabel.Text = monitoring ? "停止监听" : "开始监听";
-    }
-
-    private void UpdateAccessUi(UserNotificationListenerAccessStatus status)
-    {
-        bool allowed = status == UserNotificationListenerAccessStatus.Allowed;
-        MonitorButton.IsEnabled = allowed;
-        AuthorizeButton.Visibility = allowed ? Visibility.Collapsed : Visibility.Visible;
-        if (_controller?.IsMonitoring == true)
-            SetStatus(StatusKind.Success, "正在监听",
-                "后台等待“手机连接”的新通知，识别到验证码会自动复制。");
-        else if (allowed)
-            SetStatus(StatusKind.Neutral, "通知访问已授权", "点击“开始监听”恢复自动复制。");
-        else
-            SetStatus(StatusKind.Caution, "需要通知访问权限",
-                "点击“授权通知访问”，并在系统提示中选择允许。");
-    }
-
-    private async void AuthorizeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_controller is null) return;
-        try
-        {
-            var status = await _controller.RequestAccessAsync();
-            UpdateAccessUi(status);
-            _controller.Report(status == UserNotificationListenerAccessStatus.Allowed
-                ? "通知读取已授权，后台已开始监听。"
-                : "未获得通知读取权限。");
-        }
-        catch (Exception ex) { ReportError($"无法申请通知权限：{ex.Message}"); }
+        MonitorLabel.Text = monitoring ? "暂停全部" : "恢复全部";
     }
 
     private async void MonitorButton_Click(object sender, RoutedEventArgs e)
@@ -174,70 +158,56 @@ public sealed partial class MainPage : Page
         try
         {
             await _controller.UpdatePreferencesAsync(
-                PhoneLinkOnlyToggle.IsOn, PopupToggle.IsOn, TrayToggle.IsOn);
+                PhoneLinkOnlyToggle.IsOn, PopupToggle.IsOn, TrayToggle.IsOn, KeepToggle.IsOn);
         }
-        catch (Exception ex) { ReportError($"设置保存失败：{ex.Message}"); }
+        catch (Exception ex)
+        {
+            ApplyState();
+            PolicyHint.Text = SourceError.Message = $"设置保存失败：{ex.Message}";
+            SourceError.IsOpen = true;
+        }
     }
 
-    private async Task RefreshStartupAsync()
+    private bool _startupBusy;
+
+    internal async Task RefreshStartupAsync()
     {
+        if (_controller is null || _startupBusy || Tabs.SelectedItem != SettingsTab) return;
+        _startupBusy = true;
+        StartupToggle.IsEnabled = false;
         try
         {
-            if (_controller is null) return;
             await _controller.RefreshStartupAsync();
-            ApplyState();
-            ApplyStartupState(new StartupStatus(
-                _controller.StartupEnabled switch
-                {
-                    true => StartupTaskState.Enabled,
-                    false => StartupTaskState.Disabled,
-                    null => null,
-                },
-                _controller.StartupError is null,
-                _controller.StartupMessage,
-                _controller.StartupError));
+            ApplyStartupState();
         }
         catch (Exception ex) { StartupDetail.Text = $"无法读取启动设置：{ex.Message}"; }
+        finally { _startupBusy = false; }
     }
 
-    private void ApplyStartupState(StartupStatus state)
+    private void ApplyStartupState()
     {
-        _initializing = true;
-        StartupToggle.IsOn = state.IsEnabled == true;
-        StartupToggle.IsEnabled = state.CanChange;
-        StartupDetail.Text = state.Message;
-        _initializing = false;
+        if (_controller is null) return;
+        StartupToggle.IsOn = _controller.StartupEnabled == true;
+        StartupToggle.IsEnabled = _controller.StartupCanChange;
+        StartupDetail.Text = _controller.StartupMessage;
     }
 
     private async void StartupToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (!_ready || _initializing) return;
-        bool requested = StartupToggle.IsOn;
+        if (!_ready || _startupBusy || _controller is null) return;
+        _startupBusy = true;
         StartupToggle.IsEnabled = false;
         try
         {
-            if (_controller is not null)
-            {
-                await _controller.SetStartupAsync(requested);
-                ApplyState();
-                ApplyStartupState(new StartupStatus(
-                    _controller.StartupEnabled switch
-                    {
-                        true => StartupTaskState.Enabled,
-                        false => StartupTaskState.Disabled,
-                        null => null,
-                    },
-                    _controller.StartupError is null,
-                    _controller.StartupMessage,
-                    _controller.StartupError));
-            }
-            else ApplyStartupState(await StartupService.SetEnabledAsync(requested));
+            await _controller.SetStartupAsync(StartupToggle.IsOn);
+            ApplyStartupState();
         }
         catch (Exception ex)
         {
+            ApplyStartupState();
             StartupDetail.Text = $"无法修改自动启动：{ex.Message}";
-            await RefreshStartupAsync();
         }
+        finally { _startupBusy = false; }
     }
 
     private async Task RefreshPhoneAsync()

@@ -1,15 +1,65 @@
 # 架构说明
 
-## 为什么必须是 MSIX 应用
+## 模块边界
 
-读取其他应用的通知要用 `UserNotificationListener`。这个接口要求调用方有包身份，清单里声明 `userNotificationListener` 能力，并且用户授权过。所以应用必须以 MSIX 包的形式安装和运行，不能做成普通的 exe 或 MSI。打包和签名见 [packaging.md](packaging.md)。
+`OtpClipboard.Core` 仅依赖 .NET。协议的纯解析逻辑在驱动和传输项目的 `net8.0` 目标下也能独立测试。`*.Windows.cs` 只为 Windows 目标编译。主程序使用 MSIX 包身份，在清单中声明蓝牙和 Windows 通知能力。Windows 通知访问仍须用户授权，蓝牙直连无需授权读取 Windows 通知。
 
-## 模块
+```mermaid
+flowchart TB
+    UI[WinUI 3 设备、概览、记录和设置] <--> IPC[当前用户管道]
+    IPC <--> BG[后台 NotificationMonitorService]
+    BG --> S[每台手机一个 DeviceSession]
+    BG --> R[DriverRegistry]
+    S --> R
+    R --> F[AMS、BAS、A2DP]
+    R --> C[ANCS、MAP、伴侣、Windows]
+    F --> T[BluetoothConnections 按端点共享连接]
+    C --> T
+    C --> N[各通知渠道独立订阅]
+    N --> H[NotificationHub 串行投递]
+    H --> B[NotificationBus 设备规则、应用、类别、更新与撤销]
+    B --> A[来电提示]
+    B --> P[NotificationPipeline]
+    P --> O[可选的 OtpNotificationProcessor]
+    P --> M[MonitorHistory]
+    O --> M
+    O --> W[剪贴板与悬浮提示]
+    M --> D[磁盘仅保存分类和时间]
+```
+
+### 设备和驱动
+
+- `DeviceInventory` 将已选的 Windows 配对端点映射到本机设备 ID。如果容器标识非空且恰有一个 BLE 和一个经典蓝牙端点，才关联为一台手机。已分开配置的设备不自动合并。重配对时不把旧权限转给其他端点。设备备注不会改变系统配对。
+- `DeviceProfile` 保存端点、备注、服务选择、断开状态和可选通知规则。老版本的单项订阅及多项 `Subscriptions` 在加载时迁移。设备独立于通知驱动存在，关闭最后一个渠道仍保留设备。音频接收不写入配置。
+- `SharedConnectionPool` 共享同一端点的异步打开任务。各驱动独立租用、订阅和取消，最后一个引用释放时关闭。RFCOMM 数据流和 GATT 特征回调由各自服务持有。
+- `DeviceSession` 管理探测、设备信息、BAS、AMS 和音频状态。电量和音乐失败按 5 到 60 秒的间隔重试。音频接收关闭后需要用户再次开启。启停服务时保留其他服务的连接。电话状态由 `CallNotifications` 从允许的通知推导，通话和通讯录驱动接口预留。
+
+### 通知与验证码
+
+1. `DriverRegistry` 为每组驱动标识和配对端点创建独立的 `NotificationSubscription`。实时与手动扫描共用队列，最多等待 200 条，满时丢弃最早的待处理项。停止后取消旧会话并忽略迟到的回调。
+2. `NotificationHub` 附加渠道和端点身份。不同渠道通过同一把异步锁串行投递，手动复制也使用这把锁。媒体和电量不经过此队列。
+3. `NotificationBus` 先处理驱动过滤、全局规则及设备规则，再向订阅者分发。来源、设备、通知 ID 确定生命周期，内存只保留最近 512 个键和指纹。相同版本跳过，更新沿用记录 ID。撤销和更新后不再符合白名单的消息会使旧记录失效。
+4. `NotificationPipeline` 仅在显式启用时生成部分数字遮挡的内存摘要。仅收通知模式不提取验证码。手动模式等待点击，自动模式由 `OtpNotificationProcessor` 按正文、副标题、标题依次识别。成功复制后 90 秒内跳过其他渠道的相同验证码，失败可重试。每个可复制的记录版本都有独立的临时 `CopyId`，旧按钮无法复制更新后的内容。
+5. 全局和单设备白名单、类别取交集。验证码模式取较严格的一项。由于 Windows 通知通常没有原手机的可验证身份，Windows 复制权限同时受全局、Windows 和所有已添加手机的复制模式限制。手机的原应用标识不可用时只能按 Windows 发送者筛选。
+6. `MonitorHistory` 在内存中保留最多 200 条记录。只将分类和时间交给 `HistoryArchive`。复用单条运行期记录 ID 进行替换、删除，不向磁盘写入通知 ID、验证码、播放器信息或通知正文。清空应用记录不删除系统原通知，也不会抹除剪贴板。
+
+### 增加驱动
+
+在 `OtpClipboard.Drivers` 实现适用的 `IDeviceDriver` 子接口，通过 `DriverRegistry` 集中注册。通知渠道通过 `NotificationSink` 发布统一事件、连接状态和设备信息，必要时实现授权及扫描接口。协议解析器不引用剪贴板或 UI。新增驱动应覆盖权限拒绝、单独停止、重连、错误和迟到数据。跨平台测试使用模拟设备，避免在测试中向真实手机发送控制命令。
+
+## 模块位置
 
 | 位置 | 职责 |
-|---|---|
-| `src/OtpClipboard.Core/OtpParser.cs` | 从通知正文提取验证码，生成遮挡数字后的摘要。 |
-| `src/OtpClipboard.Core/NotificationSource.cs` | 按包身份判断通知是否来自“手机连接”，生成来源文字。 |
+| --- | --- |
+| `src/OtpClipboard.Core/Devices/` | 设备模型、配对关联、会话与服务契约。 |
+| `src/OtpClipboard.Core/Notifications/` | 规则、统一事件、订阅队列、渠道管理和记录。 |
+| `src/OtpClipboard.Core/Processing/` | 通知总线和处理流程。 |
+| `src/OtpClipboard.Core/Otp/` | 验证码识别和复制去重。 |
+| `src/OtpClipboard.Core/Media/` 与 `Telephony/` | 播放器状态和来电提示。 |
+| `src/OtpClipboard.Transport/` | 蓝牙设备、共享连接、GATT、SDP 和 OBEX。 |
+| `src/OtpClipboard.Drivers/` | 注册中心、ANCS、AMS、BAS、MAP、A2DP、安卓伴侣和 Windows 适配。 |
+| `android/` | 用户授权通知后经蓝牙转发所选应用的事件。 |
+| `src/OtpClipboard/Views/MainPage.*.cs` | 设备选择、服务、通知规则、媒体和 Windows 发送方。 |
 | `src/OtpClipboard.Core/HistoryArchive.cs` | 历史文件的白名单脱敏、旧格式兼容与数量限制。 |
 | `src/OtpClipboard.Core/ErrorText.cs` | 把异常转换成处理记录里显示的中文说明。 |
 | `src/OtpClipboard/App.xaml.cs` | 进程入口：默认运行后台，`--ui` 按需启动 WinUI。 |
@@ -22,30 +72,49 @@
 | `src/OtpClipboard/Views/MainPage.History.cs` | 后台快照的筛选、摘要与展示。 |
 | `src/OtpClipboard/Services/ClipboardService.cs` | 写入剪贴板，被其他程序占用时自动重试。 |
 | `src/OtpClipboard/Services/NotificationHistoryStore.cs` | 处理记录的读取和原子写入。 |
-| `src/OtpClipboard/Services/NotificationMonitorService.cs` | 通知授权、事件去重、串行识别、复制与内存记录。 |
-| `src/OtpClipboard/Services/AppPreferences.cs` | 用户设置（只处理手机连接、显示浮窗、收起到托盘）。 |
+| `src/OtpClipboard/Services/NotificationMonitorService.cs` | 装配驱动、订阅、处理器与历史组件，提供后台控制入口。 |
+| `src/OtpClipboard/Services/AppPreferences.cs` | 用户设置（直连设备标识、只处理手机连接、显示浮窗、收起到托盘）。 |
 | `src/OtpClipboard/Services/StartupService.cs` | 开机自启动，基于 MSIX `StartupTask`。 |
 | `src/OtpClipboard/Services/PhoneLinkService.cs` | 检测“手机连接”是否安装和运行，打开“手机连接”。 |
 | `src/OtpClipboard/Desktop/DesktopIntegration.cs` | 托盘图标、Ctrl+Alt+O 快捷键、输入框旁的验证码浮窗和点击填入。 |
 | `src/OtpClipboard/Desktop/NativeMethods.cs` | 上面用到的 Win32 P/Invoke 声明。 |
 
-依赖方向：UI 的 `Views → AppController → Api`；后台的 `BackgroundController → Services / Desktop → Core`。UI 不直接读取通知、操作剪贴板或持有后台 WinRT 对象。`OtpClipboard.Core` 不引用任何 Windows 专有接口，可以在任何平台上测试。
+界面依赖 `AppController` 和本机管道，只有设备选择和用户发起的“仅检测”会从界面查询配对信息与服务目录。常驻后台管理订阅、剪贴板和服务连接。协议驱动依赖传输层和核心契约，核心不依赖 Windows。
 
-## 一条通知的处理流程
+## iPhone 蓝牙直连
 
-1. `UserNotificationListener.NotificationChanged` 在后台进程触发，`NotificationMonitorService` 将后续工作调度到后台 STA。
-2. 按通知 ID 去重，最近 512 个 ID 内重复的通知会跳过，然后放进处理队列。队列最多积压 200 条，按顺序串行处理，保证剪贴板写入的先后顺序。
-3. 读取通知文本，用 `NotificationSource` 判断来源。开启“只识别手机连接”时，其他来源记为“已过滤”。
-4. `OtpParser.Extract` 提取验证码，没有就记为“未匹配”。
-5. `ClipboardService` 写入剪贴板。如果通知是 2 分钟内产生的，再通过 `DesktopIntegration` 在输入框旁显示浮窗；手动扫描到的旧通知只复制，不弹浮窗。
+设备列表通过非空设备容器 ID 关联经典蓝牙和 BLE 端点，优先显示用户备注、型号，再回退到同一设备的经典蓝牙名称，连接仍使用 BLE 标识。选择已配对的 iPhone 后，后台按 [ANCS 规范](https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleNotificationCenterServiceSpecification/Specification/Specification.html) 先订阅 Data Source，再订阅 Notification Source。两个订阅都成功才报告已连接。UI 在收到命名事件后读取最新快照。
+
+每次连接跳过已有通知。按会话跟踪最近 512 次 UID 版本，接收新增、修改和撤销，抛弃已过期的读取结果。最多排队 64 条，队列满时丢弃最早的待处理项。一次请求一条通知的标题、正文、应用标识和副标题，完整组包后交给统一处理器。达到请求字节上限的文本字段跳过识别，避免复制被截断的数字。
+
+设备信息与通知分开处理。探测后按需读取型号。BAS 独立订阅推送，不支持推送时每两分钟读取一次。安卓伴侣通过独立数据帧上报厂商、型号和电量。纯 MAP 依赖 Windows 的配对元数据。断开时清除订阅中的电量，取消会话后忽略迟到的数据。
+
+断线、服务变化或等待分片超时会结束本次会话。重试间隔从 5 秒逐步增加到 60 秒，成功订阅后重置。切换来源、停止监听或退出时取消当前订阅任务及待处理请求。
+
+## 设备能力检测
+
+`BluetoothCapabilityProbe` 仅对用户选定的配对端点查询服务目录。配对列表里同一个非空容器恰好有一个经典和一个低功耗端点时，才允许联合检测。两侧各有 15 秒超时，关闭弹窗取消检测。GATT 查询检查 [ANCS](https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleNotificationCenterServiceSpecification/Specification/Specification.html) 和 ANS（0x1811），RFCOMM 查询 MAP 的消息访问服务器（0x1132）。编号见[蓝牙联盟分配表](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Assigned_Numbers/out/en/Assigned_Numbers.pdf)。只有成功枚举后缺少该服务才显示“本次未发现”。分享状态另取该设备的活动订阅，不将服务发现当作接收成功。
+
+各协议的实现程度、真机检查结果、安卓伴侣与第三方互联接入方式见[设备服务与兼容性](protocol-support.md)。
+
+## Windows 通知的处理流程
+
+1. `UserNotificationListener.NotificationChanged` 在后台进程触发，`WindowsNotificationDriver` 将后续工作调度到后台 STA。
+2. 实时新增事件按通知 ID 和指纹处理更新，系统移除事件撤回对应记录。手动扫描跳过最近 512 个已见 ID。
+3. 先用 `NotificationSource` 判断应用身份。开启来源限制时，仅放行微软手机连接和 `WindowsRelays` 中明确选择的 Windows 发送方。优先使用包系列名，缺失时使用 AUMID，忽略大小写精确比较。其他来源不读取正文。通过来源限制后仍需经过统一应用白名单。
+4. 按规则区分仅收通知、手动复制和自动复制。需要识别时才调用 `OtpParser.Extract`。
+5. 自动模式或用户手动复制时由 `ClipboardService` 写入剪贴板。如果通知是 2 分钟内产生的，再通过 `DesktopIntegration` 在输入框旁显示浮窗；手动扫描到的旧通知只复制，不弹浮窗。
 6. 写入一条 `MonitorRecord`。后台把它记入内存，并将处理分类与时间原子写入历史文件。
 7. UI 需要时通过命名管道取一份快照，并在 UI 线程转换为可绑定的 `EventItem`。UI 使用后台持有的命名互斥量阻塞等待进程退出，不再定时连接管道探测存活；关闭 UI 后，快照与后台监听均保持可用。
+
+`ListSenders` 在已启用 Windows 渠道且已有通知权限时按需查询当前 Toast 的发送方、标识和时间。它不读取文本、不写历史、不改变驱动去重集合。弹窗只将用户明确保存的应用标识通过 `SetWindowsRelays` 写入本地设置。显示名称和检测时间不落盘。
 
 ## 进程与线程边界
 
 ```mermaid
 flowchart LR
     Notify[系统通知事件] --> BG[后台 STA]
+    ANCS[iPhone 蓝牙事件] --> BG
     BG --> Pipe[当前用户命名管道]
     Pipe --> UI[按需 UI 进程]
     UI --> Command[控制请求]
@@ -66,7 +135,7 @@ flowchart LR
 - 验证码是 4–8 位 ASCII 数字，前后不能紧挨任何数字，包括全角数字和其他文字的数字。这样不会从发送方的长号码里截出一段。
 - 先在全文中找“关键词之后、相隔不超过 24 个非数字字符”的验证码。找不到时，再找“关键词之前、相隔不超过 12 个非数字字符”的验证码。
 - 输入为空、超过 16,384 个字符，或正则匹配超时（250 毫秒）时，返回空。
-- 摘要（`Preview`）：合并空白，把每段 4–8 位数字遮挡成“首两位 + • + 末两位”，再截断到 120 字。省略号计入长度。
+- 摘要（`Preview`）：合并空白，把每段 4–8 位数字遮挡成“首两位 + • + 末两位”，默认截断到 120 字，内存通知摘要指定 160 字。省略号计入长度。
 
 修改规则时，请先在测试中加入能说明问题的用例。
 

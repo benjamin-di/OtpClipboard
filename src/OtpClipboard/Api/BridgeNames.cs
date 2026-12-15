@@ -7,11 +7,17 @@ internal static class BridgeNames
     public const string Pipe = "OtpClipboard.Control.v1";
 
     public const string Snapshot = "snapshot";
+    public const string SelectSource = "select-source";
+    public const string Device = "device";
+    public const string RenameDevice = "rename-device";
+    public const string MonitorChanged = @"Local\OtpClipboard.MonitorChanged.v1";
     public const string Show = "show";
     public const string Exit = "exit";
     public const string RequestAccess = "request-access";
     public const string ToggleMonitoring = "toggle-monitoring";
     public const string Scan = "scan";
+    public const string ListSenders = "list-windows-senders";
+    public const string SetWindowsRelays = "set-windows-relays";
     public const string UpdatePreferences = "update-preferences";
     public const string SetStartup = "set-startup";
     public const string GetStartup = "get-startup";

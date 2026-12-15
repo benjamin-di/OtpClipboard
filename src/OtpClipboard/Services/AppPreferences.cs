@@ -1,20 +1,29 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using OtpClipboard.Core;
 using Windows.Storage;
 
 namespace OtpClipboard.Services;
 
 /// <summary>
-/// UI 用法：await AppPreferences.LoadAsync()；修改属性后 await preferences.SaveAsync()。
+/// UI 用法：await AppPreferences.LoadAsync()；用 with 创建新设置后调用 SaveAsync()。
 /// 文件不存在时使用默认值；读取、解析或保存失败会抛出异常，由调用方 catch 后上报。
 /// 失败时不会自动覆盖原文件。所有磁盘访问和 JSON 处理均在后台进行。
 /// </summary>
-public sealed class AppPreferences
+public sealed record AppPreferences
 {
-    public bool PhoneLinkOnly { get; set; } = true;
-    public bool ShowPopup { get; set; } = true;
-    public bool MinimizeToTray { get; set; } = true;
+    public bool PhoneLinkOnly { get; init; } = true;
+    public string[] WindowsRelays { get; init; } = [];
+    public DeviceProfile[] Devices { get; init; } = [];
+    public CodeHandling Codes { get; init; } = CodeHandling.Automatic;
+    public CodeHandling WindowsCodes { get; init; } = CodeHandling.Automatic;
+    public NotificationCategory Categories { get; init; } = NotificationCategory.All;
+    public SubscriptionOptions[] Subscriptions { get; init; } = [new(DriverRegistry.Windows)];
+    public bool KeepNotifications { get; init; }
+    public string[] AllowedApps { get; init; } = [];
+    public bool ShowPopup { get; init; } = true;
+    public bool MinimizeToTray { get; init; } = true;
 
     public const string FileName = "preferences.json";
     private static readonly SemaphoreSlim FileGate = new(1, 1);
@@ -40,8 +49,25 @@ public sealed class AppPreferences
                     return new AppPreferences();
                 }
 
-                return JsonSerializer.Deserialize<AppPreferences>(json, JsonOptions)
+                using var document = JsonDocument.Parse(json);
+                var settings = document.RootElement.Deserialize<AppPreferences>(JsonOptions)
                     ?? throw new JsonException("设置文件内容为 null，无法读取设置。");
+                if (settings.Subscriptions is null || settings.AllowedApps is null || settings.WindowsRelays is null ||
+                    !Enum.IsDefined(settings.WindowsCodes) || settings.Devices is null ||
+                    settings.Subscriptions.Any(s => s == null || string.IsNullOrWhiteSpace(s.DriverId) ||
+                        (s.DriverId == DriverRegistry.Windows ? s.DeviceId != null : string.IsNullOrWhiteSpace(s.DeviceId))) ||
+                    settings.Subscriptions.Select(s => s.Key).Distinct().Count() != settings.Subscriptions.Length)
+                    throw new JsonException("通知设置缺失。");
+                new NotificationRule(settings.Codes, settings.Categories, settings.AllowedApps).Validate();
+                DeviceInventory.ValidateSaved(settings.Devices);
+                if (document.RootElement.TryGetProperty(nameof(Subscriptions), out _)) return settings;
+                if (document.RootElement.TryGetProperty("Subscription", out var single) &&
+                    single.Deserialize<SubscriptionOptions>() is { } option)
+                    return settings with { Subscriptions = [option with { Enabled = true }] };
+                if (document.RootElement.TryGetProperty("IphoneDeviceId", out var legacy) &&
+                    legacy.ValueKind == JsonValueKind.String && legacy.GetString() is { Length: > 0 } id)
+                    return settings with { Subscriptions = [new(DriverRegistry.Ancs, id)] };
+                return settings;
             });
         }
         finally
@@ -52,13 +78,6 @@ public sealed class AppPreferences
 
     public async Task SaveAsync()
     {
-        // 在调用线程捕获快照，避免后台序列化期间 UI 修改属性。
-        var snapshot = new AppPreferences
-        {
-            PhoneLinkOnly = PhoneLinkOnly,
-            ShowPopup = ShowPopup,
-            MinimizeToTray = MinimizeToTray,
-        };
         await FileGate.WaitAsync();
         try
         {
@@ -69,7 +88,7 @@ public sealed class AppPreferences
                 {
                     string path = Path.Combine(ApplicationData.Current.LocalFolder.Path, FileName);
                     temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                    await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(snapshot, JsonOptions), Utf8);
+                    await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(this, JsonOptions), Utf8);
                     // 同目录临时文件写完再替换，避免写到一半破坏已有设置。
                     File.Move(temporaryPath, path, overwrite: true);
                 }

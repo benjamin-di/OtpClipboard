@@ -25,6 +25,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OtpClipboard.Core\OtpClipboard.Core.csproj" />
+    <ProjectReference Include="..\OtpClipboard.Drivers\OtpClipboard.Drivers.csproj" />
+    <ProjectReference Include="..\OtpClipboard.Transport\OtpClipboard.Transport.csproj" />
+    <Using Include="OtpClipboard.Drivers" />
+    <Using Include="OtpClipboard.Transport" />
   </ItemGroup>
 
   <ItemGroup>

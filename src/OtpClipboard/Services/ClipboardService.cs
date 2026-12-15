@@ -3,9 +3,6 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace OtpClipboard.Services;
 
-/// <summary>Success 为 false 时 Error 说明原因；FlushWarning 非空表示已写入但程序退出后内容可能失效。</summary>
-public readonly record struct ClipboardResult(bool Success, string? Error, string? FlushWarning);
-
 /// <summary>写入剪贴板。必须在 UI 线程调用。</summary>
 public static class ClipboardService
 {

@@ -2,6 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 `Package.appxmanifest` 中的四段式版本。
 
+## [1.1.0] - 2026-12-15
+
+- 支持多设备通知订阅、按设备过滤与复制规则，增加蓝牙 ANCS、MAP、安卓伴侣和可选媒体服务。
+- 修复开发版查询开机启动任务失败的问题，切回设置页时同步系统开关和策略限制。
+- 新增 Windows x64 发布工作流，由 GitHub Actions 编译 MSIX 和安装程序，维护者在本机完成签名。
+
 ## [1.0.7] - 2026-10-26
 
 ### 修复

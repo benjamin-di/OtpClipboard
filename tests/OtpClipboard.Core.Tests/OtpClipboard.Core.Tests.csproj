@@ -15,9 +15,13 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="OtpClipboard.Core" />
+    <Using Include="OtpClipboard.Drivers" />
+    <Using Include="OtpClipboard.Transport" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OtpClipboard.Core\OtpClipboard.Core.csproj" />
+    <ProjectReference Include="..\..\src\OtpClipboard.Drivers\OtpClipboard.Drivers.csproj" />
+    <ProjectReference Include="..\..\src\OtpClipboard.Transport\OtpClipboard.Transport.csproj" />
   </ItemGroup>
 </Project>

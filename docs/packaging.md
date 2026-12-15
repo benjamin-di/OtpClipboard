@@ -1,6 +1,13 @@
 # 打包与发布
 
-## 发布步骤
+## 使用 GitHub Actions 发布 Windows x64 版本
+
+1. 更新正式清单的四段版本号和发布说明，提交到主分支。推送对应的三段版本标签（例如 `v1.1.0`），触发 `Windows Release` 工作流。
+2. 确认运行的提交与标签一致，用 `gh run download <运行编号> -n unsigned-x64 -D dist/unsigned` 下载 MSIX。检查包身份、版本、架构和内容后，按下方的签名命令用本机私钥签名。用 `Get-AuthenticodeSignature` 核对签名和证书指纹。
+3. 用 `gh release create <标签> <签名后的文件> --verify-tag --draft --notes-file docs/releases/<标签>.md` 建立草稿。计算签名后的 SHA-256，用 `gh workflow run release.yml --ref <标签> -f signed_sha256=<哈希>` 启动安装程序构建。
+4. 工作流从草稿获取签名包，核对哈希、证书指纹和标签版本，编译 EXE 并上传校验文件。检查草稿附件后用 `gh release edit <标签> --draft=false --latest` 发布。两个阶段都不需要上传私钥。
+
+## 在本机打包
 
 1. 提高 `src/OtpClipboard/Package.appxmanifest` 中 `Identity` 的 `Version`。版本号不变时，已安装同版本的电脑会跳过安装。
 2. 在 [CHANGELOG.md](../CHANGELOG.md) 中把“未发布”的内容整理到新版本下。

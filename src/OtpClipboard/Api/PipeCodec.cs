@@ -10,6 +10,17 @@ internal static class PipeCodec
     public static async Task WriteAsync<T>(Stream stream, T message, CancellationToken cancellationToken = default)
     {
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
+        // 多台设备和长摘要可能撑满单帧。仅缩减这次 UI 快照中的旧记录，后台记录不变。
+        if (payload.Length > MaxMessageBytes && message is PipeResponse { Snapshot: { } snapshot } response)
+        {
+            while (payload.Length > MaxMessageBytes && snapshot.Records.Count > 0)
+            {
+                int keep = Math.Min(snapshot.Records.Count - 1,
+                    (int)(snapshot.Records.Count * (double)MaxMessageBytes / payload.Length));
+                snapshot = snapshot with { Records = snapshot.Records.Take(keep).ToArray() };
+                payload = JsonSerializer.SerializeToUtf8Bytes(response with { Snapshot = snapshot }, JsonOptions);
+            }
+        }
         if (payload.Length > MaxMessageBytes) throw new InvalidDataException("管道消息过大。");
         byte[] header = BitConverter.GetBytes(payload.Length);
         await stream.WriteAsync(header, cancellationToken);

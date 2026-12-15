@@ -21,14 +21,22 @@ public sealed record StartupStatus(StartupTaskState? State, bool Succeeded, stri
 /// </summary>
 public static class StartupService
 {
-    public const string TaskId = "OtpClipboardStartup";
     private static readonly SemaphoreSlim ChangeGate = new(1, 1);
+
+    // 开发版与正式版各自声明一个任务，TaskId 不同。以当前包的注册信息为准。
+    private static async Task<StartupTask> GetTaskAsync()
+    {
+        var tasks = await StartupTask.GetForCurrentPackageAsync();
+        if (tasks.Count != 1)
+            throw new InvalidOperationException($"当前应用包应有一个启动任务，实际找到 {tasks.Count} 个。");
+        return tasks[0];
+    }
 
     public static async Task<StartupStatus> QueryAsync()
     {
         try
         {
-            var task = await StartupTask.GetAsync(TaskId);
+            var task = await GetTaskAsync();
             return Describe(task.State);
         }
         catch (Exception ex)
@@ -42,7 +50,7 @@ public static class StartupService
         await ChangeGate.WaitAsync();
         try
         {
-            var task = await StartupTask.GetAsync(TaskId);
+            var task = await GetTaskAsync();
             StartupTaskState state = task.State;
             if (enabled && state == StartupTaskState.Disabled)
             {
@@ -52,7 +60,7 @@ public static class StartupService
             {
                 // Disable 没有返回值，必须重新查询，不能假定成功。
                 task.Disable();
-                state = (await StartupTask.GetAsync(TaskId)).State;
+                state = (await GetTaskAsync()).State;
             }
 
             var status = Describe(state);

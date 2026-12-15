@@ -39,6 +39,58 @@
             <Setter Property="OffContent" Value="" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <DataTemplate x:Key="PlatformIcon">
+            <Border Width="44" Height="48" CornerRadius="10" Background="{ThemeResource SubtleFillColorSecondaryBrush}" VerticalAlignment="Center">
+                <Grid>
+                    <Grid Visibility="{Binding IphoneIcon}" Width="20" Height="34">
+                        <Border BorderBrush="{ThemeResource AccentTextFillColorPrimaryBrush}" BorderThickness="2" CornerRadius="5" />
+                        <Border Width="8" Height="3" CornerRadius="2" Margin="0,4,0,0" VerticalAlignment="Top" Background="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <Border Width="8" Height="1" Margin="0,0,0,4" VerticalAlignment="Bottom" Background="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    </Grid>
+                    <Viewbox Width="30" Height="24" Visibility="{Binding AndroidIcon}">
+                        <Canvas Width="32" Height="24">
+                            <Path Fill="{ThemeResource SystemFillColorSuccessBrush}" Data="M1,21 C1,13 8,6 16,6 C24,6 31,13 31,21 Z" />
+                            <Path Stroke="{ThemeResource SystemFillColorSuccessBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M9,9 L5,2 M23,9 L27,2" />
+                            <Ellipse Width="3" Height="3" Canvas.Left="8" Canvas.Top="13" Fill="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
+                            <Ellipse Width="3" Height="3" Canvas.Left="21" Canvas.Top="13" Fill="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
+                        </Canvas>
+                    </Viewbox>
+                    <FontIcon Glyph="&#xE7F4;" FontSize="21" Visibility="{Binding WindowsIcon}" />
+                    <FontIcon Glyph="&#xE702;" FontSize="21" Visibility="{Binding GenericIcon}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+        <DataTemplate x:Key="ConnectionState">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Width="7" Height="7" Fill="{ThemeResource SystemFillColorSuccessBrush}" Visibility="{Binding Online}" />
+                <Ellipse Width="7" Height="7" Fill="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{Binding Offline}" />
+                <TextBlock Text="{Binding Status}" FontSize="12" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="DevicePower">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="1" Visibility="{Binding HasBattery}">
+                    <Border BorderBrush="{ThemeResource TextFillColorSecondaryBrush}" BorderThickness="1" Width="24" Height="13" CornerRadius="3" Padding="2">
+                        <Border Background="{ThemeResource AccentTextFillColorPrimaryBrush}" HorizontalAlignment="Left"
+                                Width="{Binding ChargeWidth}" CornerRadius="1" />
+                    </Border>
+                    <Border Width="2" Height="5" CornerRadius="1" Background="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Power}" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <!-- 已添加的手机与配对列表共用设备样式。 -->
+        <DataTemplate x:Key="DeviceIdentity">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" Padding="2,5">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PlatformIcon}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Description}" Style="{StaticResource DescriptionStyle}" />
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ConnectionState}" />
+                </StackPanel>
+                <ContentPresenter Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource DevicePower}" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
     </Page.Resources>
 
     <Grid>
@@ -73,6 +125,9 @@
             <SelectorBarItem x:Name="OverviewTab" Text="概览" IsSelected="True">
                 <SelectorBarItem.Icon><FontIcon Glyph="&#xE80F;" /></SelectorBarItem.Icon>
             </SelectorBarItem>
+            <SelectorBarItem x:Name="SourcesTab" Text="设备">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE8EA;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
             <SelectorBarItem x:Name="HistoryTab" Text="记录">
                 <SelectorBarItem.Icon><FontIcon Glyph="&#xE81C;" /></SelectorBarItem.Icon>
             </SelectorBarItem>
@@ -81,72 +136,253 @@
             </SelectorBarItem>
         </SelectorBar>
 
-        <!-- 概览：当前状态、最近验证码、手机连接 -->
+        <!-- 概览只显示日常信息，配对、备注和渠道控制留在通知来源页。 -->
         <ScrollViewer x:Name="OverviewPanel" Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Padding="24,12,24,24" Spacing="12">
-                <Border Style="{StaticResource CardStyle}">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Border x:Name="StatusBadge" Width="48" Height="48" CornerRadius="24" VerticalAlignment="Top"
-                                Background="{ThemeResource SystemFillColorAttentionBackgroundBrush}">
-                            <FontIcon x:Name="StatusGlyph" Glyph="&#xE946;" FontSize="22"
-                                      Foreground="{ThemeResource SystemFillColorAttentionBrush}" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock x:Name="StatusTitle" Text="正在检查通知权限" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <TextBlock x:Name="StatusMessage" Text="首次使用请授权通知访问。" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
-                                <Button x:Name="AuthorizeButton" Style="{StaticResource AccentButtonStyle}" Click="AuthorizeButton_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE8D7;" FontSize="16" />
-                                        <TextBlock Text="授权通知访问" />
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="MonitorButton" Click="MonitorButton_Click" IsEnabled="False">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon x:Name="MonitorGlyph" Glyph="&#xE768;" FontSize="16" />
-                                        <TextBlock x:Name="MonitorLabel" Text="开始监听" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Click="ScanButton_Click" ToolTipService.ToolTip="处理通知中心里已有、尚未处理过的通知">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE72C;" FontSize="16" />
-                                        <TextBlock Text="扫描通知中心" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+            <StackPanel Padding="24,16,24,24" Spacing="18">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" Margin="0,2,0,2">
+                    <Border x:Name="StatusBadge" Width="44" Height="44" CornerRadius="22" VerticalAlignment="Center"
+                            Background="{ThemeResource SystemFillColorAttentionBackgroundBrush}">
+                        <FontIcon x:Name="StatusGlyph" Glyph="&#xE946;" FontSize="20"
+                                  Foreground="{ThemeResource SystemFillColorAttentionBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusTitle" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="StatusMessage" Style="{StaticResource DescriptionStyle}" />
+                    </StackPanel>
+                    <Button x:Name="MonitorButton" Grid.Column="2" VerticalAlignment="Center"
+                            Click="MonitorButton_Click" Visibility="Collapsed" IsEnabled="False">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="MonitorGlyph" Glyph="&#xE768;" FontSize="14" />
+                            <TextBlock x:Name="MonitorLabel" Text="开始监听" />
                         </StackPanel>
+                    </Button>
+                </Grid>
+
+                <Border Style="{StaticResource CardStyle}" Padding="0" CornerRadius="12">
+                    <Grid>
+                        <Border CornerRadius="11" IsHitTestVisible="False" Opacity="0.12">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.7">
+                                    <GradientStop Color="{ThemeResource SystemAccentColor}" Offset="0" />
+                                    <GradientStop Color="Transparent" Offset="0.88" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <Grid ColumnDefinitions="*,Auto" Padding="24,20" ColumnSpacing="16" MinHeight="162">
+                            <StackPanel Spacing="8" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE8C1;" FontSize="15" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="最近验证码" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                </StackPanel>
+                                <TextBlock x:Name="LatestEmpty" Text="暂无验证码" FontSize="26" FontWeight="SemiBold" Margin="0,4" />
+                                <Viewbox x:Name="LatestValue" Visibility="Collapsed" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <TextBlock x:Name="LatestCode" FontSize="40" FontWeight="SemiBold"
+                                               CharacterSpacing="95" IsTextSelectionEnabled="True" />
+                                </Viewbox>
+                                <TextBlock x:Name="LatestCodeDetail" Style="{StaticResource DescriptionStyle}"
+                                           MaxLines="2" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button x:Name="LatestCopyButton" Grid.Column="1" VerticalAlignment="Center"
+                                    Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="LatestCopyButton_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE8C8;" FontSize="16" />
+                                    <TextBlock x:Name="LatestCopyLabel" Text="再次复制" />
+                                </StackPanel>
+                            </Button>
+                            <Grid x:Name="EmptyIllustration" Grid.Column="1" Width="104" Height="102" IsHitTestVisible="False">
+                                <Ellipse Width="96" Height="96" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}" Opacity="0.08" />
+                                <Border Width="46" Height="60" CornerRadius="8" BorderThickness="2.5"
+                                        BorderBrush="{ThemeResource AccentTextFillColorPrimaryBrush}">
+                                    <StackPanel Spacing="6" Margin="8,15,8,0" HorizontalAlignment="Left">
+                                        <Border Width="24" Height="3" CornerRadius="1.5" Background="{ThemeResource AccentTextFillColorPrimaryBrush}" Opacity="0.65" />
+                                        <Border Width="16" Height="3" CornerRadius="1.5" HorizontalAlignment="Left"
+                                                Background="{ThemeResource AccentTextFillColorPrimaryBrush}" Opacity="0.45" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Width="22" Height="10" Margin="0,0,0,57" CornerRadius="4" Background="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <Border Width="52" Height="24" CornerRadius="7" Margin="36,38,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                    <TextBlock Text="• • •" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" FontWeight="Bold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                        </Grid>
                     </Grid>
                 </Border>
 
-                <Border Style="{StaticResource CardStyle}">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="最近的验证码" Style="{StaticResource DescriptionStyle}" />
-                            <TextBlock x:Name="LatestCode" Text="——" FontSize="34" FontWeight="SemiBold"
-                                       CharacterSpacing="120" IsTextSelectionEnabled="True" />
-                            <TextBlock x:Name="LatestCodeDetail" Text="还没有识别到验证码。收到后会自动复制，并在输入光标旁提示。"
-                                       Style="{StaticResource DescriptionStyle}" />
-                        </StackPanel>
-                        <Button x:Name="LatestCopyButton" Grid.Column="1" VerticalAlignment="Center" IsEnabled="False"
-                                Click="LatestCopyButton_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE8C8;" FontSize="16" />
-                                <TextBlock Text="再次复制" />
+                <ItemsControl x:Name="Players" Visibility="Collapsed">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,6">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                    <Border Width="46" Height="46" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="10">
+                                        <FontIcon Glyph="&#xE8D6;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Details}" Style="{StaticResource DescriptionStyle}" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Button Click="Media_Click" Tag="Previous" IsEnabled="{Binding CanPrevious}" AutomationProperties.Name="上一首" ToolTipService.ToolTip="上一首">
+                                            <FontIcon Glyph="&#xE892;" FontSize="14" />
+                                        </Button>
+                                        <Button Click="Media_Click" Tag="Play" Style="{StaticResource AccentButtonStyle}" IsEnabled="{Binding CanPlay}"
+                                                AutomationProperties.Name="{Binding PlayLabel}" ToolTipService.ToolTip="{Binding PlayLabel}">
+                                            <FontIcon Glyph="{Binding PlayGlyph}" FontSize="16" />
+                                        </Button>
+                                        <Button Click="Media_Click" Tag="Next" IsEnabled="{Binding CanNext}" AutomationProperties.Name="下一首" ToolTipService.ToolTip="下一首">
+                                            <FontIcon Glyph="&#xE893;" FontSize="14" />
+                                        </Button>
+                                        <Button Click="Media_Click" Tag="VolumeDown" IsEnabled="{Binding CanLower}" AutomationProperties.Name="降低手机音量" ToolTipService.ToolTip="降低手机音量">
+                                            <FontIcon Glyph="&#xE993;" FontSize="14" />
+                                        </Button>
+                                        <Button Click="Media_Click" Tag="VolumeUp" IsEnabled="{Binding CanRaise}" AutomationProperties.Name="提高手机音量" ToolTipService.ToolTip="提高手机音量">
+                                            <FontIcon Glyph="&#xE995;" FontSize="14" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Text="设备与通知" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button x:Name="ScanButton" Grid.Column="1" Visibility="Collapsed" Click="ScanButton_Click"
+                                ToolTipService.ToolTip="处理 Windows 通知中心中已有的通知">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                <TextBlock Text="扫描通知中心" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="SourceLink" Grid.Column="2" Click="SourceLink_Click"
+                                AutomationProperties.Name="管理通知来源" Style="{StaticResource SubtleButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock x:Name="ManageLabel" Text="管理" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <FontIcon Glyph="&#xE76C;" FontSize="11" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                             </StackPanel>
                         </Button>
                     </Grid>
+                    <Border Style="{StaticResource CardStyle}" Padding="18,4">
+                        <Grid>
+                            <TextBlock x:Name="EmptySources" Text="添加手机或启用 Windows 通知后，连接状态会显示在这里。"
+                                       Style="{StaticResource DescriptionStyle}" Margin="0,20" Visibility="Collapsed" />
+                            <ItemsControl x:Name="ActiveSources">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
+                                            <Border Grid.ColumnSpan="4" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                                    Visibility="{Binding Separator}" />
+                                            <ContentPresenter Grid.Row="1" Content="{Binding Identity}" ContentTemplate="{StaticResource PlatformIcon}" Margin="0,14" />
+                                            <StackPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Spacing="3" Margin="0,10">
+                                                <TextBlock Text="{Binding Identity.Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Identity.Description}" Style="{StaticResource DescriptionStyle}" />
+                                            </StackPanel>
+                                            <ContentPresenter Grid.Row="1" Grid.Column="2" Content="{Binding Identity}" VerticalAlignment="Center"
+                                                              ContentTemplate="{StaticResource DevicePower}" Visibility="{Binding ShowPower}" />
+                                            <ContentPresenter Grid.Row="1" Grid.Column="3" Content="{Binding Identity}" VerticalAlignment="Center"
+                                                              ContentTemplate="{StaticResource ConnectionState}" MinWidth="70" HorizontalContentAlignment="Right" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="SourcesPanel" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel Padding="24,12,24,24" Spacing="8">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,4,0,6">
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="我的设备" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="先在 Windows 中配对，再选择每台手机的服务。" Style="{StaticResource DescriptionStyle}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="蓝牙设置" Click="BluetoothSettings_Click" />
+                    <Button Grid.Column="2" Style="{StaticResource AccentButtonStyle}" Click="AddDevice_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE710;" FontSize="14" />
+                            <TextBlock Text="添加设备" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <InfoBar x:Name="SourceError" Severity="Error" IsOpen="False" />
+                <ItemsControl x:Name="DeviceCards">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,6">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                        <ContentPresenter Content="{Binding Identity}" ContentTemplate="{StaticResource DeviceIdentity}" HorizontalContentAlignment="Stretch" />
+                                        <Button Grid.Column="1" VerticalAlignment="Center" Click="RenameDevice_Click"
+                                                ToolTipService.ToolTip="编辑设备备注" AutomationProperties.Name="编辑设备备注">
+                                            <FontIcon Glyph="&#xE70F;" FontSize="15" />
+                                        </Button>
+                                        <Button Grid.Column="2" Content="{Binding ToggleLabel}" VerticalAlignment="Center" Click="ToggleDevice_Click" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="0,12,0,0"
+                                          BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource DescriptionStyle}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="通知规则" Click="DeviceRules_Click" />
+                                        <Button Grid.Column="2" Content="设备服务" Click="ManageServices_Click" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="本机通知" Style="{StaticResource SectionHeaderStyle}" Margin="0,6,0,2" />
+                <ItemsControl x:Name="SourceCards">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SettingCardStyle}" Margin="0,0,0,8">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                    <FontIcon Glyph="{Binding Glyph}" Style="{StaticResource SettingIconStyle}" />
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource DescriptionStyle}" />
+                                        <TextBlock Text="{Binding State}" FontSize="12" TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Center">
+                                        <Button Content="{Binding Action}" HorizontalAlignment="Stretch" MinWidth="88" Click="ConfigureSource_Click" />
+                                        <Button Content="通知规则" HorizontalAlignment="Stretch" Click="DeviceRules_Click" />
+                                        <Button Content="停用" HorizontalAlignment="Stretch" Visibility="{Binding StopVisibility}" Click="DisableSource_Click" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Windows 通知选项" Style="{StaticResource SectionHeaderStyle}" Margin="0,4,0,2" />
+                <Border x:Name="WindowsFilter" Style="{StaticResource SettingCardStyle}">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8EA;" Style="{StaticResource SettingIconStyle}" />
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="仅识别手机连接和已选互联应用" />
+                            <TextBlock Text="关闭后会检查所有应用的通知，可能把其他应用里的数字当成验证码。" Style="{StaticResource DescriptionStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="PhoneLinkOnlyToggle" Grid.Column="2" IsOn="True"
+                                      Style="{StaticResource SettingToggleStyle}" Toggled="Preference_Toggled" />
+                    </Grid>
                 </Border>
 
-                <Border Style="{StaticResource CardStyle}">
+                <Border Style="{StaticResource SettingCardStyle}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                        <FontIcon Glyph="&#xE7F4;" Style="{StaticResource SettingIconStyle}" />
+                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="厂商互联应用" />
+                            <TextBlock x:Name="RelaySummary" Style="{StaticResource DescriptionStyle}" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="检测互联应用" Click="WindowsRelays_Click" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <Border x:Name="PhoneLinkCard" Style="{StaticResource CardStyle}">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -166,27 +402,7 @@
                     </Grid>
                 </Border>
 
-                <TextBlock Text="工作方式" Style="{StaticResource SectionHeaderStyle}" Margin="1,8,0,0" />
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="1  手机收到短信" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Text="“手机连接”把通知同步到 Windows 通知中心。" Style="{StaticResource DescriptionStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock Text="2  自动识别并复制" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Text="识别到验证码后立即写入剪贴板。" Style="{StaticResource DescriptionStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Spacing="4">
-                        <TextBlock Text="3  点击提示填入" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Text="点输入光标旁的提示直接填入，或按 Ctrl+V。" Style="{StaticResource DescriptionStyle}" />
-                    </StackPanel>
-                </Grid>
-                <TextBlock Text="所有处理都在本机完成，不联网。" Style="{StaticResource DescriptionStyle}" Margin="1,8,0,0" />
+
             </StackPanel>
         </ScrollViewer>
 
@@ -243,7 +459,7 @@
                             </Border>
                             <StackPanel Grid.Column="1" Spacing="3">
                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                             <Button Grid.Column="2" Content="复制" VerticalAlignment="Top"
@@ -264,24 +480,42 @@
         <!-- 设置 -->
         <ScrollViewer x:Name="SettingsPanel" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel Padding="24,0,24,24" Spacing="4">
-                <TextBlock Text="识别" Style="{StaticResource SectionHeaderStyle}" />
+                <TextBlock Text="通知与隐私" Style="{StaticResource SectionHeaderStyle}" />
                 <Border Style="{StaticResource SettingCardStyle}">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE8EA;" Style="{StaticResource SettingIconStyle}" />
-                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="只识别“手机连接”的通知" />
-                            <TextBlock Text="关闭后会检查所有应用的通知，可能把其他应用里的数字当成验证码。" Style="{StaticResource DescriptionStyle}" />
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                        <FontIcon Glyph="&#xE8C1;" Style="{StaticResource SettingIconStyle}" />
+                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="验证码与通知类型" />
+                            <TextBlock x:Name="RuleStatus" Style="{StaticResource DescriptionStyle}" />
                         </StackPanel>
-                        <ToggleSwitch x:Name="PhoneLinkOnlyToggle" Grid.Column="2" IsOn="True"
+                        <Button Grid.Column="2" Content="全局规则" Click="DeviceRules_Click" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource SettingCardStyle}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                        <FontIcon Glyph="&#xE81C;" Style="{StaticResource SettingIconStyle}" />
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="保留通知摘要" />
+                            <TextBlock Text="仅在本次运行的记录中保留脱敏摘要，最多 200 条。关闭即移除摘要，验证码仍可再次复制。退出后只保留处理状态和时间。"
+                                       Style="{StaticResource DescriptionStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="KeepToggle" Grid.Column="2" AutomationProperties.Name="保留通知摘要"
                                       Style="{StaticResource SettingToggleStyle}" Toggled="Preference_Toggled" />
                     </Grid>
                 </Border>
-
+                <Border Style="{StaticResource SettingCardStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="应用白名单" />
+                        <TextBlock Text="每行一个应用标识，留空允许全部。Windows 渠道填写电脑端发送应用的标识，可在“检测互联应用”中查看。MAP 短信用 map.sms。"
+                                   Style="{StaticResource DescriptionStyle}" />
+                        <TextBox x:Name="AllowedAppsBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="74" MaxHeight="160"
+                                 AutomationProperties.Name="应用白名单" PlaceholderText="例如 com.apple.MobileSMS" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Button Content="保存白名单" Click="SaveAllowedApps_Click" />
+                            <TextBlock x:Name="PolicyHint" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource DescriptionStyle}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
                 <TextBlock Text="悬浮提示" Style="{StaticResource SectionHeaderStyle}" />
                 <Border Style="{StaticResource SettingCardStyle}">
                     <Grid ColumnSpacing="16">
@@ -375,7 +609,7 @@
                     </Grid>
                 </Border>
                 <TextBlock Margin="1,16,0,0" Style="{StaticResource DescriptionStyle}"
-                           Text="通知内容只在本机处理，不联网。后台依靠系统通知事件工作，不做定时扫描。" />
+                           Text="验证码识别在本机完成，不连接邮箱，不需要邮箱账号或密码。" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

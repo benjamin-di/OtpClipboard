@@ -41,7 +41,7 @@ internal sealed class BackgroundController : IDisposable
                 },
                 [BridgeNames.DismissPopup] = _ => _desktop.DismissPopup(),
                 [BridgeNames.ClearRecords] = _ => _monitor.ClearRecords(),
-                [BridgeNames.ToggleMonitoring] = _ => _monitor.ToggleMonitoring(),
+                [BridgeNames.ToggleMonitoring] = request => _monitor.ToggleMonitoring(request.Subscription),
             },
             ExitRequested = ExitFromPipe,
         };

@@ -1,5 +1,4 @@
 using System.IO.Pipes;
-using OtpClipboard.Models;
 using OtpClipboard.Services;
 
 namespace OtpClipboard.Api;
@@ -10,6 +9,8 @@ internal sealed class BackgroundPipeServer : IAsyncDisposable
     private readonly BackgroundDispatcher _dispatcher;
     private readonly Func<bool> _trayAvailable;
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly EventWaitHandle _monitorChanged =
+        new(false, EventResetMode.AutoReset, BridgeNames.MonitorChanged);
     private Task? _listenerTask;
     private bool _exitRequested;
     private StartupStatus? _startupStatus;
@@ -23,6 +24,12 @@ internal sealed class BackgroundPipeServer : IAsyncDisposable
         _monitor = monitor;
         _dispatcher = dispatcher;
         _trayAvailable = trayAvailable;
+        _monitor.StateChanged += SignalMonitor;
+    }
+
+    private void SignalMonitor()
+    {
+        if (!_shutdown.IsCancellationRequested) _monitorChanged.Set();
     }
 
     public void Start() =>
@@ -66,97 +73,77 @@ internal sealed class BackgroundPipeServer : IAsyncDisposable
         _shutdown.Cancel();
     }
 
-    private async Task<PipeResponse> HandleAsync(
-        PipeRequest request, CancellationToken cancellationToken)
+    private async Task<PipeResponse> HandleAsync(PipeRequest request, CancellationToken cancellationToken)
     {
         try
         {
-            switch (request.Command)
-            {
-                case BridgeNames.Snapshot:
-                    return new(true, Snapshot: CreateSnapshot());
-                case BridgeNames.RequestAccess:
-                    await _dispatcher.InvokeAsync(() => _monitor.RequestAccessAsync(),
-                        TimeSpan.FromSeconds(10), cancellationToken);
-                    return new(true, Snapshot: CreateSnapshot());
-                case BridgeNames.SetStartup:
-                    return await SetStartupAsync(request);
-                case BridgeNames.GetStartup:
-                    return await GetStartupAsync();
-                case BridgeNames.Scan:
-                    await _dispatcher.InvokeAsync(
-                        () => _monitor.ScanCurrentNotificationsAsync(),
-                        TimeSpan.FromSeconds(15), cancellationToken);
-                    return new(true, Snapshot: CreateSnapshot());
-                case BridgeNames.UpdatePreferences:
-                    await _dispatcher.InvokeAsync(() => _monitor.UpdatePreferencesAsync(
-                        request.PhoneLinkOnly ?? true,
-                        request.ShowPopup ?? true,
-                        request.MinimizeToTray ?? true),
-                        TimeSpan.FromSeconds(10), cancellationToken);
-                    return new(true, Snapshot: CreateSnapshot());
-                case BridgeNames.Recopy:
-                    return await RecopyAsync(request);
-                case BridgeNames.Exit:
-                    return await StopAfterResponseAsync();
-                default:
-                    return await RunUiCommandAsync(request);
-            }
+            // 状态变更和生成快照都在后台 STA 上完成，避免与驱动回调并发访问内存记录。
+            return await _dispatcher.InvokeAsync(() => DispatchAsync(request),
+                TimeSpan.FromSeconds(15), cancellationToken);
         }
-        catch (Exception ex)
+        catch (Exception ex) { return new(false, ex.Message); }
+    }
+
+    private async Task<PipeResponse> DispatchAsync(PipeRequest request)
+    {
+        switch (request.Command)
         {
-            return new(false, ex.Message, CreateSnapshot());
+            case BridgeNames.Snapshot:
+                break;
+            case BridgeNames.Device:
+                await _monitor.DeviceAsync(request.Device ?? throw new ArgumentException("缺少设备请求。"));
+                break;
+            case BridgeNames.RenameDevice:
+                await _monitor.RenameDeviceAsync(request.Subscription ?? throw new ArgumentException("缺少设备。"));
+                break;
+            case BridgeNames.SelectSource:
+                await _monitor.SelectSourceAsync(request.Subscription
+                    ?? throw new ArgumentException("缺少通知来源。"));
+                break;
+            case BridgeNames.RequestAccess:
+                await _monitor.RequestAccessAsync();
+                break;
+            case BridgeNames.SetStartup:
+                if (request.StartupEnabled is not bool enabled) return new(false, "缺少自动启动设置。");
+                _startupStatus = await StartupService.SetEnabledAsync(enabled);
+                return new(_startupStatus.Error is null, _startupStatus.Error?.Message, CreateSnapshot());
+            case BridgeNames.GetStartup:
+                _startupStatus = await StartupService.QueryAsync();
+                return new(_startupStatus.Error is null, _startupStatus.Error?.Message, CreateSnapshot());
+            case BridgeNames.Scan:
+                await _monitor.ScanCurrentNotificationsAsync();
+                break;
+            case BridgeNames.ListSenders:
+                if (!_monitor.Channels.ContainsKey(DriverRegistry.Windows))
+                    return new(false, "请先启用 Windows 通知渠道并完成授权。");
+                return new(true, Senders: await WindowsNotificationDriver.ListSendersAsync());
+            case BridgeNames.SetWindowsRelays:
+                await _monitor.SetWindowsRelaysAsync(request.WindowsRelays ?? throw new ArgumentException("缺少应用列表。"));
+                break;
+            case BridgeNames.UpdatePreferences:
+                await _monitor.UpdatePreferencesAsync(request.PhoneLinkOnly ?? true,
+                    request.ShowPopup ?? true, request.MinimizeToTray ?? true,
+                    request.KeepNotifications, request.AllowedApps);
+                break;
+            case BridgeNames.Recopy:
+                if (!await _monitor.RecopyAsync(request.CopyId)) return new(false, "记录已更新、已撤销或无法复制。");
+                break;
+            case BridgeNames.Exit:
+                _exitRequested = true;
+                return new(true);
+            default:
+                if (!UiActions.TryGetValue(request.Command, out var action)) return new(false, "未知请求");
+                action(request);
+                break;
         }
-    }
-
-    private async Task<PipeResponse> RecopyAsync(PipeRequest request)
-    {
-        var item = _monitor.Records.FirstOrDefault(record =>
-            record.Time == request.Time && record.Code == request.Code);
-        if (item is null) return new(false, "验证码记录已不存在", CreateSnapshot());
-        bool copied = await _dispatcher.InvokeAsync(() => _monitor.RecopyAsync(item),
-            TimeSpan.FromSeconds(10));
-        return new(copied, copied ? null : "重新复制失败", CreateSnapshot());
-    }
-
-    private async Task<PipeResponse> SetStartupAsync(PipeRequest request)
-    {
-        if (request.StartupEnabled is not bool enabled)
-            return new(false, "缺少自动启动设置。");
-        _startupStatus = await _dispatcher.InvokeAsync(
-            () => StartupService.SetEnabledAsync(enabled), TimeSpan.FromSeconds(15));
-        return new(_startupStatus.Succeeded, _startupStatus.Error?.Message, CreateSnapshot());
-    }
-
-    private async Task<PipeResponse> GetStartupAsync()
-    {
-        _startupStatus = await _dispatcher.InvokeAsync(
-            StartupService.QueryAsync, TimeSpan.FromSeconds(10));
-        return new(_startupStatus.Succeeded, _startupStatus.Error?.Message, CreateSnapshot());
-    }
-
-    private async Task<PipeResponse> RunUiCommandAsync(PipeRequest request)
-    {
-        var action = UiActions.GetValueOrDefault(request.Command);
-        if (action is null) return new(false, "未知请求");
-        await _dispatcher.InvokeAsync(() => { action(request); return Task.CompletedTask; },
-            TimeSpan.FromSeconds(10));
         return new(true, Snapshot: CreateSnapshot());
     }
 
-    private async Task<PipeResponse> StopAfterResponseAsync()
-    {
-        _exitRequested = true;
-        return new(true);
-    }
-
     private SnapshotResponse CreateSnapshot() => new(
-        _monitor.IsMonitoring,
-        (int)_monitor.AccessStatus,
+        _monitor.Preferences,
+        _monitor.Channels,
+        _monitor.Devices,
         _trayAvailable(),
-        _monitor.Preferences.PhoneLinkOnly,
-        _monitor.Preferences.ShowPopup,
-        _monitor.Preferences.MinimizeToTray,
         _monitor.Records.ToArray(),
         _startupStatus?.IsEnabled,
         _startupStatus?.CanChange ?? false,
@@ -171,7 +158,9 @@ internal sealed class BackgroundPipeServer : IAsyncDisposable
             try { await _listenerTask; }
             catch (OperationCanceledException) { }
         }
+        _monitor.StateChanged -= SignalMonitor;
         _shutdown.Dispose();
+        _monitorChanged.Dispose();
     }
 
     /// <summary>

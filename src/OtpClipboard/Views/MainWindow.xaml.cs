@@ -8,6 +8,7 @@ namespace OtpClipboard.Views;
 public sealed partial class MainWindow : Window
 {
     private readonly AppController _controller;
+    private readonly WindowDragDiagnostics? _dragDiagnostics;
 
     public MainWindow(AppController controller)
     {
@@ -25,6 +26,24 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
 
         RootFrame.Navigate(typeof(MainPage), _controller);
-        Closed += (_, _) => RootFrame.Content = null;
+        if (Environment.GetCommandLineArgs().Contains("--diagnose-window", StringComparer.OrdinalIgnoreCase))
+        {
+            _dragDiagnostics = new WindowDragDiagnostics(
+                WinRT.Interop.WindowNative.GetWindowHandle(this),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "OtpClipboard", "WindowDiagnostics"));
+            Title = "验证码剪贴板 · 拖动诊断";
+        }
+        Activated += (sender, args) =>
+        {
+            // 从 Windows“启动应用”设置返回后重新读取系统状态。
+            if (args.WindowActivationState != WindowActivationState.Deactivated && RootFrame.Content is MainPage page)
+                _ = page.RefreshStartupAsync();
+        };
+        Closed += (_, _) =>
+        {
+            _dragDiagnostics?.Dispose();
+            RootFrame.Content = null;
+        };
     }
 }

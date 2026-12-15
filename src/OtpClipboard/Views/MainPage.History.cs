@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using OtpClipboard.Models;
+using OtpClipboard.Core;
 
 namespace OtpClipboard.Views;
 
@@ -46,6 +47,8 @@ public sealed partial class MainPage
             ? "没有符合筛选条件的记录"
             : "还没有记录。后台收到新通知时会在这里显示处理结果。";
         string state = _controller?.IsMonitoring == true ? "监听中" : "未监听";
+        if (_controller?.IsMonitoring == true && !_controller.Channels.Values.Any(c => c.Connected))
+            state = "等待连接";
         RecordSummary.Text = records is null || records.Count == 0
             ? state
             : $"{state} · 共 {records.Count} 条：已复制 {copied}，未匹配 {noMatch}，已过滤 {filtered}，失败 {failed}";
@@ -53,15 +56,20 @@ public sealed partial class MainPage
 
     private EventItem? LatestCopied() =>
         _controller?.Records.FirstOrDefault(item =>
-            item.Kind == EventKind.Copied && !string.IsNullOrEmpty(item.Code));
+            (item.Kind == EventKind.Copied || item.StatusText == "待复制") && !string.IsNullOrEmpty(item.Code));
 
     private void UpdateLatestCode()
     {
         var latest = LatestCopied();
-        LatestCopyButton.IsEnabled = latest is not null;
-        LatestCode.Text = latest?.Code ?? "——";
-        LatestCodeDetail.Text = latest is null
-            ? "还没有识别到验证码。后台复制后会在这里显示。"
-            : $"{latest.Time} · {latest.Title}";
+        LatestEmpty.Visibility = EmptyIllustration.Visibility = latest is null ? Visibility.Visible : Visibility.Collapsed;
+        LatestCopyButton.Visibility = LatestValue.Visibility = latest is null ? Visibility.Collapsed : Visibility.Visible;
+        LatestCode.Text = latest?.Code ?? "";
+        LatestCopyLabel.Text = latest?.StatusText == "待复制" ? "复制" : "再次复制";
+        LatestCodeDetail.Text = latest is null ? _controller?.Preferences.Codes switch
+        {
+            CodeHandling.Off => "已关闭验证码识别，仍可接收通知。",
+            CodeHandling.Manual => "识别后可手动复制。",
+            _ => "按设备规则处理验证码，复制后按 Ctrl + V 粘贴。",
+        } : string.Join(" · ", new[] { latest.StatusText, latest.Source, latest.Time }.Where(t => t.Length > 0));
     }
 }

@@ -74,6 +74,26 @@ dotnet build src\OtpClipboard\OtpClipboard.csproj -c Debug -p:Platform=x64
 
 ## 手动验证
 
+### 窗口拖动诊断
+
+在已有后台进程运行时，从带包身份的构建目录启动 UI：
+
+```powershell
+.\OtpClipboard.exe --ui --diagnose-window
+```
+
+需先关闭该包身份下已打开的 UI，否则单实例重定向会激活原窗口，不会重新启用诊断。
+诊断窗口标题为“验证码剪贴板 · 拖动诊断”。手动拖动标题栏或拖动边框调整大小，
+松开后会在 `%LOCALAPPDATA%\OtpClipboard\WindowDiagnostics\` 生成 UTF-8 JSON。
+诊断只在显式传入参数时启用；拖动期间在内存记录，结束后在线程池写入，
+不注入鼠标、不修改消息返回值，也不采集通知、验证码或窗口内容。
+
+`Messages` 中 `0x0003` 为移动消息、`0x0005` 为尺寸变化，
+`0x0046` / `0x0047` 为位置变化前后消息；耗时包含下游窗口过程。
+不同消息可嵌套，不能将这些耗时相加。`MovingIntervals` 是系统分发拖动消息的间隔，
+受鼠标输入和调度影响，不代表屏幕呈现帧率。应结合用户实际感受及正式版对照判断，
+不能仅凭 `SetWindowPos` 返回耗时就认定拖动卡顿已修复。
+
 ### 不接手机，发一条测试通知
 
 ```powershell

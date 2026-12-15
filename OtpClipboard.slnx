@@ -7,6 +7,8 @@
   <Folder Name="/src/">
     <Project Path="src/OtpClipboard/OtpClipboard.csproj" />
     <Project Path="src/OtpClipboard.Core/OtpClipboard.Core.csproj" />
+    <Project Path="src/OtpClipboard.Transport/OtpClipboard.Transport.csproj" />
+    <Project Path="src/OtpClipboard.Drivers/OtpClipboard.Drivers.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OtpClipboard.Core.Tests/OtpClipboard.Core.Tests.csproj" />

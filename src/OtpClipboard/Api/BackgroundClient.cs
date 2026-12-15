@@ -1,3 +1,4 @@
+using OtpClipboard.Core;
 using System.IO.Pipes;
 namespace OtpClipboard.Api;
 
@@ -11,20 +12,36 @@ internal sealed class BackgroundClient
     public async Task<SnapshotResponse> GetSnapshotAsync() =>
         await SendAsync(BridgeNames.Snapshot);
 
+    public Task<SnapshotResponse> DeviceAsync(DeviceRequest request) =>
+        SendAsync(new PipeRequest(BridgeNames.Device, Device: request));
+
+    public Task<SnapshotResponse> SelectSourceAsync(SubscriptionOptions subscription) =>
+        SendAsync(new PipeRequest(BridgeNames.SelectSource, Subscription: subscription));
+
+    public Task<SnapshotResponse> RenameDeviceAsync(SubscriptionOptions device) =>
+        SendAsync(new PipeRequest(BridgeNames.RenameDevice, Subscription: device));
+
     public async Task<SnapshotResponse> RequestAccessAsync() =>
         await SendAsync(BridgeNames.RequestAccess);
 
-    public async Task<SnapshotResponse> ToggleMonitoringAsync() =>
-        await SendAsync(BridgeNames.ToggleMonitoring);
+    public Task<SnapshotResponse> ToggleMonitoringAsync(SubscriptionOptions? channel = null) =>
+        SendAsync(new PipeRequest(BridgeNames.ToggleMonitoring, Subscription: channel));
 
     public async Task<SnapshotResponse> ScanAsync() =>
         await SendAsync(BridgeNames.Scan);
 
+    public async Task<WindowsSender[]> ListSendersAsync() =>
+        (await SendRequestAsync(BridgeNames.ListSenders)).Senders ?? [];
+
+    public Task<SnapshotResponse> SetWindowsRelaysAsync(string[] ids) =>
+        SendAsync(new PipeRequest(BridgeNames.SetWindowsRelays, WindowsRelays: ids));
+
     public async Task<SnapshotResponse> UpdatePreferencesAsync(
-        bool phoneLinkOnly, bool showPopup, bool minimizeToTray)
+        bool phoneLinkOnly, bool showPopup, bool minimizeToTray, bool? keep = null, string[]? apps = null)
     {
         var request = new PipeRequest(BridgeNames.UpdatePreferences,
-            PhoneLinkOnly: phoneLinkOnly, ShowPopup: showPopup, MinimizeToTray: minimizeToTray);
+            PhoneLinkOnly: phoneLinkOnly, ShowPopup: showPopup, MinimizeToTray: minimizeToTray,
+            KeepNotifications: keep, AllowedApps: apps);
         return await SendAsync(request);
     }
 
@@ -34,8 +51,8 @@ internal sealed class BackgroundClient
     public async Task<SnapshotResponse> GetStartupAsync() =>
         await SendAsync(BridgeNames.GetStartup);
 
-    public async Task<SnapshotResponse> RecopyAsync(string code, string time) =>
-        await SendAsync(new PipeRequest(BridgeNames.Recopy, Code: code, Time: time));
+    public async Task<SnapshotResponse> RecopyAsync(Guid copyId) =>
+        await SendAsync(new PipeRequest(BridgeNames.Recopy, CopyId: copyId));
 
     public async Task<SnapshotResponse> ClearRecordsAsync() =>
         await SendAsync(BridgeNames.ClearRecords);
@@ -54,15 +71,16 @@ internal sealed class BackgroundClient
         catch { return null; }
     }
 
-    public Task WaitForBackgroundExitAsync(CancellationToken cancellationToken)
+    public Task WaitForBackgroundExitAsync(CancellationToken cancellationToken, Action changed)
     {
         return Task.Factory.StartNew(
             () =>
             {
                 using var backgroundMutex = Mutex.OpenExisting(BridgeNames.Mutex);
-                int signaled = WaitHandle.WaitAny(
-                    [backgroundMutex, cancellationToken.WaitHandle]);
-                if (signaled == 1) cancellationToken.ThrowIfCancellationRequested();
+                using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, BridgeNames.MonitorChanged);
+                WaitHandle[] handles = [backgroundMutex, cancellationToken.WaitHandle, signal];
+                while (WaitHandle.WaitAny(handles) == 2) changed();
+                cancellationToken.ThrowIfCancellationRequested();
             },
             cancellationToken,
             TaskCreationOptions.LongRunning,
