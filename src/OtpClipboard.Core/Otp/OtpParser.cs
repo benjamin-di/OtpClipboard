@@ -12,7 +12,21 @@ public static class OtpParser
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(250);
     private const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant;
     internal const string KeywordPattern =
-        @"(?:验证码|校验码|动态码|一次性(?:密码|代码)|安全码|认证码|短信码|verification(?:\s+code)?|verify|otp|one[-\s]?time(?:\s+password)?|passcode|security\s+code)";
+        @"(?:验证码|校验码|动态码|一次性(?:密码|代码)|安全码|认证码|短信码" +
+        @"|驗證碼|校驗碼|動態碼|一次性密碼|安全碼|認證碼|短訊碼|確認碼" +
+        @"|verification(?:\s+code)?|verify|otp|one[-\s]?time(?:\s+password)?|passcode|security\s+code" +
+        @"|login\s+code|sign[-\s]?in\s+code|auth\s+code|confirmation\s+code" +
+        @"|\b(?:m|photo|push)?tan\b|bestätigungscode|sicherheitscode)";
+
+    // 只捕获 ASCII 数字（支持 3-3 / 4-4 连字符或空格分组）；
+    // 边界使用 Unicode \d 并排除电话号码、日期和金额等相邻模式。
+    internal const string CodePattern =
+        @"(?<!\d)(?<!\d[-/.,])(?<!\d{3} )(?<![+$€£¥₹￥])" +
+        @"(?<code>[0-9]{4}[- ][0-9]{4}|[0-9]{3}[- ][0-9]{3}|[0-9]{4,8})" +
+        @"(?!\d)(?![-/.,]\d)(?! \d{3})(?![$€£¥₹￥%])";
+
+    internal const string GoogleCodePattern =
+        @"(?<![A-Za-z0-9])(?-i:G-)(?<code>[0-9]{6})(?!\d)(?![-/.,]\d)";
 
     // 保留原摘要规则：连续数字按 4–8 位分组遮挡，长号码也参与遮挡。
     private static readonly Regex DigitRunRegex = new(@"[0-9]{4,8}", Options, MatchTimeout);

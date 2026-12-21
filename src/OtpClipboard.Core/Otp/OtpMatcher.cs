@@ -10,8 +10,10 @@ public sealed record OtpRule(string Name, string Pattern, bool Enabled, string[]
 {
     public static OtpRule[] Defaults() =>
     [
-        new("关键词后的验证码", $@"(?i){OtpParser.KeywordPattern}\D{{0,24}}(?<!\d)(?<code>[0-9]{{4,8}})(?!\d)", true, [], []),
-        new("关键词前的验证码", $@"(?i)(?<!\d)(?<code>[0-9]{{4,8}})(?!\d)\D{{0,12}}{OtpParser.KeywordPattern}", true, [], []),
+        new("关键词后的验证码", $@"(?i){OtpParser.KeywordPattern}\D{{0,24}}{OtpParser.CodePattern}", true, [], []),
+        new("关键词前的验证码", $@"(?i){OtpParser.CodePattern}\D{{0,12}}{OtpParser.KeywordPattern}", true, [], []),
+        new("Google G- 前缀验证码（关键词后）", $@"(?i){OtpParser.KeywordPattern}\D{{0,24}}{OtpParser.GoogleCodePattern}", true, [], []),
+        new("Google G- 前缀验证码（关键词前）", $@"(?i){OtpParser.GoogleCodePattern}\D{{0,24}}{OtpParser.KeywordPattern}", true, [], []),
     ];
 
     public static string ChannelOf(string driverId)
@@ -64,6 +66,15 @@ public sealed class OtpMatcher
             throw new ArgumentException("规则内容过大，请缩短表达式或减少应用标识。");
     }
 
+    private static readonly Regex GroupedDigitsRegex = new(
+        @"^(?:[0-9]{3}[- ][0-9]{3}|[0-9]{4}[- ][0-9]{4})$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static string NormalizeCode(string code) =>
+        GroupedDigitsRegex.IsMatch(code)
+            ? code.Replace("-", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)
+            : code;
+
     public OtpMatch? Find(NotificationText text, string driverId = "")
     {
         string channel = OtpRule.ChannelOf(driverId);
@@ -80,7 +91,7 @@ public sealed class OtpMatcher
                     if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 200) return null;
                     var match = entry.Regex.Match(value);
                     if (!match.Success) continue;
-                    string code = match.Groups[entry.Group].Value;
+                    string code = NormalizeCode(match.Groups[entry.Group].Value);
                     if (code.Length is > 0 and <= 64 && !code.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
                         return new(entry.Rule.Name, code);
                 }
