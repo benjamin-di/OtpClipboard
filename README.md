@@ -8,7 +8,7 @@
     <img src="https://img.shields.io/badge/Windows-10%201809%2B-0078D4?logo=windows" alt="Windows 10 1809 或更高版本" />
     <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet" alt=".NET 8" />
     <img src="https://img.shields.io/badge/Release-v1.2.0-22A06B" alt="最新版本 v1.2.0" />
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22A06B" alt="MIT 许可证" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-22A06B" alt="MITNC-1.0 许可证" /></a>
   </p>
   <p><a href="#快速上手">快速上手</a> · <a href="#隐私与数据">隐私说明</a> · <a href="docs/development.md">开发指南</a> · <a href="CONTRIBUTING.md">参与贡献</a></p>
 </div>
@@ -216,4 +216,4 @@ docs/                        # 架构、开发、打包与隐私说明
 
 ## 许可
 
-本项目使用 [MIT License](LICENSE)。
+本项目使用 [MITNC-1.0 (No Claude)](LICENSE)。
